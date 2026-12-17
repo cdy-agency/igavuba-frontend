@@ -28,7 +28,7 @@ function CourseDetailLoading() {
   return (
     <div className="min-h-screen bg-background">
       <LandingHeader />
-      <div className="bg-[#0c1f42] py-16">
+      <div className="catalog-hero-shell py-16">
         <div className="mx-auto max-w-7xl animate-pulse space-y-4 px-4">
           <div className="h-4 w-40 bg-white/10" />
           <div className="h-10 w-2/3 bg-white/10" />

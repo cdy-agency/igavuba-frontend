@@ -177,6 +177,11 @@ html:has(.course-builder-layout-shell) body {
 
   --radius: 0.5rem;
 
+  /* Public course detail + contact hero */
+  --catalog-hero-bg: #0c1f42;
+  --catalog-hero-accent: #f3ca8c;
+  --catalog-hero-highlight: #c0c4fc;
+
   /* Dashboard sidebar (shadcn) */
   --sidebar: #ffffff;
   --sidebar-foreground: #0f172a;
@@ -312,7 +317,25 @@ html:has(.course-builder-layout-shell) body {
 
 @layer components {
   .brand-btn-primary {
-    @apply bg-primary text-primary-foreground hover:bg-primary-hover;
+    @apply bg-primary text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover;
+  }
+
+  /* Square CTAs — matches `/courses` catalog cards (overrides shadcn rounded-md) */
+  .landing-btn {
+    @apply !rounded-none;
+  }
+
+  .landing-btn-secondary {
+    @apply !rounded-none border border-border bg-background font-medium text-primary-deep shadow-sm transition-colors hover:bg-muted;
+  }
+
+  .landing-btn-primary {
+    @apply !rounded-none w-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover;
+  }
+
+  .catalog-hero-shell {
+    background-color: var(--catalog-hero-bg);
+    @apply text-panel-foreground;
   }
 
   .brand-link {

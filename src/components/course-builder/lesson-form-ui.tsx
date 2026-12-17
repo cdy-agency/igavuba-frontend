@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { DocumentFileIcon } from '@/components/shared/document-file-icon';
 import { allowedTypes } from '@/types/enum';
 import { cn } from '@/lib/utils';
 import { toast } from '@/lib/toast';
@@ -224,9 +225,12 @@ export function DocumentUploadZone({
               PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX (Max {DOCUMENT_MAX_SIZE_MB}MB)
             </p>
             {fileName ? (
-              <p className="mt-3 max-w-full truncate text-[12px] font-medium text-emerald-900">
-                {fileName}
-              </p>
+              <div className="mt-4 flex flex-col items-center gap-2">
+                <DocumentFileIcon fileNameOrUrl={fileName} size={40} />
+                <p className="max-w-full truncate text-[12px] font-medium text-emerald-900">
+                  {fileName}
+                </p>
+              </div>
             ) : null}
           </>
         )}

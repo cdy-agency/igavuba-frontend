@@ -15,6 +15,7 @@ export const submitAssignmentSchema = z
   .object({
     textAnswer: z.string().optional(),
     fileUrl: z.string().url('Enter a valid file URL').optional().or(z.literal('')),
+    fileUrls: z.array(z.string().url('Enter a valid file URL')).max(20).optional(),
     linkUrl: z.string().url('Enter a valid link URL').optional().or(z.literal('')),
     enabledTypes: z.array(z.nativeEnum(AssignmentSubmissionType)).min(1),
   })
@@ -22,9 +23,10 @@ export const submitAssignmentSchema = z
     const hasText =
       values.enabledTypes.includes(AssignmentSubmissionType.TEXT) &&
       hasRichTextContent(values.textAnswer);
+    const fileUrls = (values.fileUrls ?? []).filter(Boolean);
     const hasFile =
       values.enabledTypes.includes(AssignmentSubmissionType.FILE) &&
-      Boolean(values.fileUrl?.trim());
+      (fileUrls.length > 0 || Boolean(values.fileUrl?.trim()));
     const hasLink =
       values.enabledTypes.includes(AssignmentSubmissionType.LINK) &&
       Boolean(values.linkUrl?.trim());

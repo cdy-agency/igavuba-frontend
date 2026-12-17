@@ -68,10 +68,11 @@ export default function LandingCourses() {
         <div className="grid lg:grid-cols-4 gap-12">
           <div className="lg:col-span-3">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
-              <div className="flex items-center gap-2 bg-background p-1.5 border border-border shadow-sm">
+              <div className="flex items-center gap-2 border border-border bg-background p-1.5 shadow-sm">
                 <button
+                  type="button"
                   onClick={() => setActiveFilter('trending')}
-                  className={`px-6 py-2.5 font-medium text-sm transition-all ${
+                  className={`landing-btn px-6 py-2.5 text-sm font-medium transition-all ${
                     activeFilter === 'trending'
                       ? 'bg-background text-foreground shadow-sm border border-border'
                       : 'text-muted-foreground hover:text-foreground'
@@ -80,8 +81,9 @@ export default function LandingCourses() {
                   Overall Rating
                 </button>
                 <button
+                  type="button"
                   onClick={() => setActiveFilter('new')}
-                  className={`px-6 py-2.5 font-medium text-sm transition-all ${
+                  className={`landing-btn px-6 py-2.5 text-sm font-medium transition-all ${
                     activeFilter === 'new'
                       ? 'bg-primary-light text-panel-foreground shadow-sm'
                       : 'text-muted-foreground hover:text-foreground'
@@ -90,8 +92,9 @@ export default function LandingCourses() {
                   Newest
                 </button>
                 <button
+                  type="button"
                   onClick={() => setActiveFilter('oldest')}
-                  className={`px-6 py-2.5 font-medium text-sm transition-all ${
+                  className={`landing-btn px-6 py-2.5 text-sm font-medium transition-all ${
                     activeFilter === 'oldest'
                       ? 'bg-primary-light text-panel-foreground shadow-sm'
                       : 'text-muted-foreground hover:text-foreground'

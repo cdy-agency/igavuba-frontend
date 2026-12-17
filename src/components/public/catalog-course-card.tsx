@@ -141,7 +141,10 @@ export function PublicCatalogCourseCard({
 
               <div className="mt-auto min-w-0">
                 <Link href={`/courses/${course.slug}`} className="block w-full">
-                  <button className="w-full max-w-full overflow-hidden bg-primary hover:bg-primary text-panel-foreground px-4 py-3 rounded-md text-sm font-semibold">
+                  <button
+                    type="button"
+                    className="w-full max-w-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+                  >
                     Preview
                   </button>
                 </Link>

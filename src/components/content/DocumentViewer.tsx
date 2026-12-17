@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Download, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
 import Image from 'next/image';
+import { DocumentFileIcon } from '@/components/shared/document-file-icon';
 
 interface DocumentViewerProps {
   isOpen: boolean;
@@ -111,8 +112,9 @@ export function DocumentViewer({
       <div className="relative w-full h-full max-w-7xl max-h-[95vh] m-4 bg-white rounded-lg shadow-2xl flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-3 py-1 border-b bg-gray-50 rounded-t-lg">
-          <div className="flex-1 min-w-0">
-            <h3 className="text-sm font-semibold text-gray-900 truncate">{fileName}</h3>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <DocumentFileIcon fileNameOrUrl={fileName} size={22} bare />
+            <h3 className="truncate text-sm font-semibold text-gray-900">{fileName}</h3>
           </div>
 
           <div className="flex items-center gap-2 ml-4">

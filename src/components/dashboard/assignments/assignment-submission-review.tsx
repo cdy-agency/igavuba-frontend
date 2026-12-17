@@ -3,6 +3,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, ExternalLink, Loader2 } from 'lucide-react';
+import { DocumentFileIcon } from '@/components/shared/document-file-icon';
+import {
+  fileNameFromUrl,
+  getSubmissionFileUrls,
+} from '@/lib/assignment-submission-files';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -161,22 +166,36 @@ export function AssignmentSubmissionReview({
             </div>
           ) : null}
 
-          {submission.fileUrl ? (
-            <div>
-              <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                Uploaded file
-              </h3>
-              <a
-                href={submission.fileUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-              >
-                View uploaded file
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            </div>
-          ) : null}
+          {(() => {
+            const files: string[] = getSubmissionFileUrls(submission);
+            if (!files.length) return null;
+
+            return (
+              <div>
+                <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                  Uploaded file{files.length > 1 ? 's' : ''}
+                </h3>
+                <ul className="space-y-2">
+                  {files.map((url, index) => (
+                    <li key={`${submission.id}-grade-file-${index}`}>
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-3 rounded-lg border border-border/60 bg-background px-3 py-2.5 transition-colors hover:border-primary/30 hover:bg-primary/5"
+                      >
+                        <DocumentFileIcon fileNameOrUrl={url} size={28} />
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+                          {fileNameFromUrl(url)}
+                        </span>
+                        <ExternalLink className="h-4 w-4 shrink-0 text-primary" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })()}
 
           {submission.linkUrl ? (
             <div>
