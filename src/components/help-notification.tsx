@@ -74,7 +74,7 @@ export const HelpNotification: React.FC<HelpNotificationProps> = ({ className })
           onClick={resetDismissal}
           variant="outline"
           size="sm"
-          className="bg-white border-primary-muted text-primary-hover hover:bg-primary-subtle shadow-lg"
+          className="landing-btn border-primary-muted bg-white text-primary-hover shadow-lg hover:bg-primary-subtle"
         >
           <HelpCircle className="h-4 w-4 mr-2" />
           Need Help?
@@ -113,9 +113,9 @@ export const HelpNotification: React.FC<HelpNotificationProps> = ({ className })
           <div className="flex gap-3">
             <AlertDialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
               <AlertDialogTrigger asChild>
-                <Button 
-                  size="sm" 
-                  className="flex-1 bg-primary hover:bg-primary-hover text-panel-foreground shadow-lg hover:shadow-xl transition-all duration-200"
+                <Button
+                  size="sm"
+                  className="landing-btn brand-btn-primary flex-1 shadow-lg transition-all duration-200 hover:shadow-xl"
                 >
                   <MessageCircle className="h-4 w-4 mr-2" />
                   WhatsApp
@@ -159,10 +159,10 @@ export const HelpNotification: React.FC<HelpNotificationProps> = ({ className })
                   </div>
                 </div>
                 <AlertDialogFooter>
-                  <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
+                  <Button variant="outline" className="landing-btn" onClick={() => setIsDialogOpen(false)}>
                     Cancel
                   </Button>
-                  <Button onClick={handleWhatsAppClick} className="bg-primary hover:bg-primary-hover">
+                  <Button onClick={handleWhatsAppClick} className="landing-btn brand-btn-primary">
                     <MessageCircle className="h-4 w-4 mr-2" />
                     Start Chat
                   </Button>
@@ -175,7 +175,7 @@ export const HelpNotification: React.FC<HelpNotificationProps> = ({ className })
                 <Button 
                   size="sm" 
                   variant="outline"
-                  className="flex-1 border-primary-muted text-primary-hover hover:bg-primary-subtle shadow-lg hover:shadow-xl transition-all duration-200"
+                  className="landing-btn flex-1 border-primary-muted text-primary-hover shadow-lg transition-all duration-200 hover:bg-primary-subtle hover:shadow-xl"
                 >
                   <Phone className="h-4 w-4 mr-2" />
                   Call
@@ -219,10 +219,10 @@ export const HelpNotification: React.FC<HelpNotificationProps> = ({ className })
                   </div>
                 </div>
                 <AlertDialogFooter>
-                  <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
+                  <Button variant="outline" className="landing-btn" onClick={() => setIsDialogOpen(false)}>
                     Cancel
                   </Button>
-                  <Button onClick={handleCallClick} className="bg-primary hover:bg-primary-hover">
+                  <Button onClick={handleCallClick} className="landing-btn brand-btn-primary">
                     <Phone className="h-4 w-4 mr-2" />
                     Call Now
                   </Button>

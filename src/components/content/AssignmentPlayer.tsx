@@ -2,7 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, Calendar, CheckCircle2, ExternalLink, Loader2, Trash2, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  Calendar,
+  CheckCircle2,
+  Loader2,
+} from 'lucide-react';
+import {
+  AssignmentFileUploadZone,
+  ASSIGNMENT_UPLOAD_MAX_FILES,
+} from '@/components/content/assignment-file-upload-zone';
+import { AssignmentSubmissionCard } from '@/components/content/assignment-submission-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -86,7 +96,7 @@ export function AssignmentPlayer({
   );
 
   const [textAnswer, setTextAnswer] = useState('<p></p>');
-  const [fileUrl, setFileUrl] = useState('');
+  const [fileUrls, setFileUrls] = useState<string[]>([]);
   const [linkUrl, setLinkUrl] = useState('');
   const [uploading, setUploading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -178,13 +188,21 @@ export function AssignmentPlayer({
     onProgressUpdatedRef.current(history.courseProgress);
   }, [history?.contentCompleted, history?.courseProgress]);
 
-  const handleFileUpload = async (file: File | null) => {
-    if (!file) return;
+  const handleFilesUpload = async (files: File[]) => {
+    if (!files.length) return;
+
+    if (fileUrls.length + files.length > ASSIGNMENT_UPLOAD_MAX_FILES) {
+      toast.error(`You can attach up to ${ASSIGNMENT_UPLOAD_MAX_FILES} files per submission.`);
+      return;
+    }
+
     setUploading(true);
     try {
-      const url = await uploadFile(file);
-      setFileUrl(url);
-      toast.success('File uploaded successfully.');
+      const uploaded = await Promise.all(files.map((file) => uploadFile(file)));
+      setFileUrls((current) => [...current, ...uploaded]);
+      toast.success(
+        uploaded.length === 1 ? 'File uploaded successfully.' : `${uploaded.length} files uploaded.`,
+      );
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'Unable to upload file.'));
     } finally {
@@ -192,10 +210,14 @@ export function AssignmentPlayer({
     }
   };
 
+  const removePendingFile = (index: number) => {
+    setFileUrls((current) => current.filter((_, fileIndex) => fileIndex !== index));
+  };
+
   const handleSubmit = async () => {
     const validation = submitAssignmentSchema.safeParse({
       textAnswer,
-      fileUrl,
+      fileUrls,
       linkUrl,
       enabledTypes,
     });
@@ -213,14 +235,14 @@ export function AssignmentPlayer({
     try {
       const response = await submitAssignment.mutateAsync({
         textAnswer: hasRichTextContent(textAnswer) ? textAnswer : undefined,
-        fileUrl: fileUrl.trim() || undefined,
+        fileUrls: fileUrls.length > 0 ? fileUrls : undefined,
         linkUrl: linkUrl.trim() || undefined,
       });
       if (response.data.markedComplete && response.data.courseProgress !== undefined) {
         onProgressUpdated?.(response.data.courseProgress);
       }
       setTextAnswer('<p></p>');
-      setFileUrl('');
+      setFileUrls([]);
       setLinkUrl('');
     } catch {
       // toast handled in hook
@@ -469,25 +491,13 @@ export function AssignmentPlayer({
           ) : null}
 
           {enabledTypes.includes(AssignmentSubmissionType.FILE) ? (
-            <div className="space-y-2">
-              <Label>File upload</Label>
-              <Input
-                type="file"
-                onChange={(event) => void handleFileUpload(event.target.files?.[0] ?? null)}
-                disabled={uploading || submitAssignment.isPending}
-              />
-              {fileUrl ? (
-                <a
-                  href={fileUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
-                >
-                  <Upload className="h-4 w-4" />
-                  Uploaded file ready to submit
-                </a>
-              ) : null}
-            </div>
+            <AssignmentFileUploadZone
+              fileUrls={fileUrls}
+              uploading={uploading}
+              disabled={submitAssignment.isPending}
+              onFilesSelected={handleFilesUpload}
+              onRemove={removePendingFile}
+            />
           ) : null}
 
           {enabledTypes.includes(AssignmentSubmissionType.LINK) ? (
@@ -523,76 +533,28 @@ export function AssignmentPlayer({
 
       {history?.submissions?.length ? (
         <div className="space-y-3">
-          <h3 className="text-lg font-semibold">Your submissions</h3>
-          {history.submissions.map((submission: AssignmentSubmission) => (
-            <div key={submission.id} className="rounded-lg border p-4 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium">Attempt {submission.attemptNumber}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs uppercase">
-                    {submission.status}
-                  </span>
-                  {submission.deletable ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-2 text-destructive hover:text-destructive"
-                      disabled={deleteSubmission.isPending}
-                      onClick={() => setSubmissionToDelete(submission)}
-                    >
-                      <Trash2 className="mr-1 h-3.5 w-3.5" />
-                      Delete
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-              <p className="mt-1 text-muted-foreground">
-                Submitted {submission.submittedAt ? formatDueDate(submission.submittedAt) : '—'}
-              </p>
-              {submission.grade?.score != null ? (
-                <p
-                  className={cn(
-                    'mt-2 text-sm font-semibold',
-                    submission.grade.passed ? 'text-emerald-600' : 'text-destructive',
-                  )}
-                >
-                  Mark: {submission.grade.score}/{submission.grade.maxScore ?? maxScore}
-                  {submission.id === bestSubmissionId ? ' · Best' : ''}
-                </p>
-              ) : null}
-              {submission.textAnswer ? (
-                <div className="mt-3 rounded-md border p-3">
-                  <TiptapContent
-                    html={submission.textAnswer}
-                    className="text-sm text-foreground course-content-font"
-                  />
-                </div>
-              ) : null}
-              {submission.fileUrl ? (
-                <a
-                  href={submission.fileUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-2 inline-flex items-center gap-1 text-primary hover:underline"
-                >
-                  View uploaded file
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              ) : null}
-              {submission.linkUrl ? (
-                <a
-                  href={submission.linkUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-2 inline-flex items-center gap-1 text-primary hover:underline"
-                >
-                  View submitted link
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              ) : null}
-            </div>
-          ))}
+          <div>
+            <h3 className="text-lg font-semibold text-foreground">Your submissions</h3>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Review what you have sent for this assignment.
+            </p>
+          </div>
+          <div className="space-y-3">
+            {history.submissions.map((submission: AssignmentSubmission) => (
+              <AssignmentSubmissionCard
+                key={submission.id}
+                submission={submission}
+                maxScore={maxScore}
+                bestSubmissionId={bestSubmissionId}
+                deleteDisabled={deleteSubmission.isPending}
+                onDelete={
+                  submission.deletable
+                    ? () => setSubmissionToDelete(submission)
+                    : undefined
+                }
+              />
+            ))}
+          </div>
         </div>
       ) : null}
 

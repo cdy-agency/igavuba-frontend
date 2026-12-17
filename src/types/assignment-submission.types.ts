@@ -18,6 +18,7 @@ export interface AssignmentSubmission {
   status: AssignmentSubmissionStatus;
   textAnswer: string | null;
   fileUrl: string | null;
+  fileUrls?: string[];
   linkUrl: string | null;
   submittedAt: string | null;
   createdAt: string;
@@ -48,6 +49,7 @@ export interface AssignmentSubmissionHistory {
 export interface SubmitAssignmentPayload {
   textAnswer?: string;
   fileUrl?: string;
+  fileUrls?: string[];
   linkUrl?: string;
 }
 
@@ -82,6 +84,7 @@ export interface LecturerAssignmentSubmission {
   status: AssignmentSubmissionStatus;
   textAnswer: string | null;
   fileUrl: string | null;
+  fileUrls?: string[];
   linkUrl: string | null;
   score: number | null;
   feedback: string | null;

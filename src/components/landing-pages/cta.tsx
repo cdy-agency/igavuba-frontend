@@ -29,10 +29,7 @@ export default function LandingCta() {
 
             <span className="hidden sm:inline text-primary-foreground/40">•</span>
 
-            <Button
-              asChild
-              className="bg-background text-primary-deep hover:bg-muted rounded-sm px-6 py-2.5 text-sm font-medium"
-            >
+            <Button asChild className="landing-btn-secondary px-6 py-2.5 text-sm">
               <Link href="/register">Get started</Link>
             </Button>
           </div>

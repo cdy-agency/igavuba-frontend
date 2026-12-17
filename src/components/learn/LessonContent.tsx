@@ -22,6 +22,7 @@ import {
 import { ContentType } from '@/types/content';
 import type { LearningLessonRaw, LearningRenderableContent } from '@/types/learning';
 import { DocumentViewer, useDocumentViewer } from '@/components/content/DocumentViewer';
+import { DocumentFileIcon } from '@/components/shared/document-file-icon';
 import { ResponsiveVideoPlayer } from '@/components/shared/responsive-video-player';
 import { QuizPlayer } from '@/components/content/QuizPlayer';
 import { ExamPlayer } from '@/components/content/ExamPlayer';
@@ -141,7 +142,7 @@ const FullScreenDocumentViewer = ({
     <div className="fixed inset-0 z-50 bg-black bg-opacity-95 flex flex-col">
       <div className="bg-gray-900 border-b border-gray-700 px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          <FileText className="w-5 h-5 text-primary shrink-0" />
+          <DocumentFileIcon fileNameOrUrl={fileName} size={24} bare />
           <h3 className="text-white font-semibold text-lg truncate">{fileName}</h3>
         </div>
         <div className="flex items-center gap-2">
@@ -233,9 +234,7 @@ const DocumentLesson = ({ content }: { content: LearningRenderableContent }) => 
       <div className="space-y-3">
         <div className="p-4 border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 rounded-lg flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="p-2 bg-blue-100 dark:bg-blue-900 rounded shrink-0">
-              <FileText className="w-6 h-6 text-primary dark:text-blue-400" />
-            </div>
+            <DocumentFileIcon fileNameOrUrl={fileName} size={32} />
             <div className="min-w-0">
               <h4 className="font-semibold text-gray-900 dark:text-white truncate">{fileName}</h4>
               <p className="text-sm text-gray-500 dark:text-gray-400">

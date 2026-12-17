@@ -88,6 +88,7 @@ export function useSubmitAssignment(
             status: submitted.status,
             textAnswer: submitted.textAnswer,
             fileUrl: submitted.fileUrl,
+            fileUrls: submitted.fileUrls,
             linkUrl: submitted.linkUrl,
             submittedAt: submitted.submittedAt,
             createdAt: submitted.createdAt,

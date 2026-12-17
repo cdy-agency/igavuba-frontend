@@ -4,16 +4,13 @@ import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  Facebook,
-  Twitter,
-  Linkedin,
   Instagram,
   MapPin,
   Phone,
   Mail,
-  GraduationCap,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { FaTikTokIcon } from "@/components/icons/fa-tiktok-icon";
+import { platformContact, platformSocialLinks } from "@/lib/contact-info";
 
 const footerLinks = {
   platform: [
@@ -21,15 +18,10 @@ const footerLinks = {
     { name: "Courses", href: "#courses" },
     { name: "Forum", href: "/forums" },
     { name: "Certificate Checker", href: "/certificate-checker" },
+    { name: "Contact", href: "/contact" },
   ],
 };
 
-const socialLinks = [
-  { name: "Facebook", icon: Facebook, href: "#" },
-  { name: "Twitter", icon: Twitter, href: "#" },
-  { name: "LinkedIn", icon: Linkedin, href: "#" },
-  { name: "Instagram", icon: Instagram, href: "#" },
-];
 
 export function LandingFooter() {
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -97,12 +89,19 @@ export function LandingFooter() {
                 <div className="space-y-3 text-sm">
                   <div className="flex items-center gap-3">
                     <MapPin className="w-4 h-4 text-panel-muted flex-shrink-0" />
-                    <p className="text-panel-subtle">Rwanda, Kigali</p>
+                    <a
+                      href={platformContact.mapLinkUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-panel-subtle hover:text-panel-foreground transition-colors"
+                    >
+                      {platformContact.address}
+                    </a>
                   </div>
                   <div className="flex items-center gap-3">
                     <Phone className="w-4 h-4 text-panel-muted flex-shrink-0" />
                     <a
-                      href="tel:+250791896223"
+                      href={platformContact.phoneHref}
                       className="text-panel-subtle hover:text-panel-foreground transition-colors"
                     >
                       +250 729 119 833
@@ -111,28 +110,31 @@ export function LandingFooter() {
                   <div className="flex items-center gap-3">
                     <Mail className="w-4 h-4 text-panel-muted flex-shrink-0" />
                     <a
-                      href="mailto:info@oazis.rw"
+                      href={`mailto:${platformContact.emails[0]}`}
                       className="text-panel-subtle hover:text-panel-foreground transition-colors"
                     >
-                      info@igavuba.rw
+                      {platformContact.emails[0]}
                     </a>
                   </div>
                 </div>
                 {/* Social Media Links */}
                 <div className="flex items-center lg:justify-start gap-3 pt-2">
-                  {socialLinks.map((social) => {
-                    const Icon = social.icon;
-                    return (
-                      <Link
-                        key={social.name}
-                        href={social.href}
-                        className="w-8 h-8 rounded-full bg-panel hover:bg-panel flex items-center justify-center transition-colors"
-                        aria-label={social.name}
-                      >
-                        <Icon className="w-4 h-4" />
-                      </Link>
-                    );
-                  })}
+                  {platformSocialLinks.map((social) => (
+                    <Link
+                      key={social.name}
+                      href={social.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-8 h-8 rounded-full bg-panel hover:bg-panel flex items-center justify-center transition-colors"
+                      aria-label={social.name}
+                    >
+                      {social.name === "TikTok" ? (
+                        <FaTikTokIcon />
+                      ) : (
+                        <Instagram className="w-4 h-4" />
+                      )}
+                    </Link>
+                  ))}
                 </div>
               </div>
             </div>

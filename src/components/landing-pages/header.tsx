@@ -133,12 +133,16 @@ export default function LandingHeader() {
             ) : (
               <>
                 <Button
+                  asChild
                   variant="ghost"
-                  className="text-foreground-muted hover:text-[var(--coursera-blue)] font-medium transition-colors"
+                  className="landing-btn text-foreground-muted hover:text-primary font-medium transition-colors"
                 >
                   <Link href="/login">Sign In</Link>
                 </Button>
-                <Button className="text-panel-foreground font-semibold px-5 py-2 rounded-lg shadow-sm transition-transform duration-200 hover:scale-105 brand-btn-primary">
+                <Button
+                  asChild
+                  className="landing-btn brand-btn-primary px-5 py-2 font-semibold shadow-sm transition-transform duration-200 hover:scale-105"
+                >
                   <Link href="/register">Get Started</Link>
                 </Button>
               </>
@@ -165,8 +169,9 @@ export default function LandingHeader() {
 
           {!user ? (
             <Button
+              asChild
               variant="ghost"
-              className="text-foreground-muted hover:text-[var(--coursera-blue)] font-medium"
+              className="landing-btn text-foreground-muted hover:text-primary font-medium"
             >
               <Link href="/login">Sign In</Link>
             </Button>
