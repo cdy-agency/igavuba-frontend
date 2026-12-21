@@ -2,11 +2,11 @@
 
 
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useRouter, useSearchParams } from 'next/navigation';
 
-import { ArrowLeft, Loader2, Save } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
 
 import { RoleGuard } from '@/guards/role-guard';
 
@@ -36,7 +36,7 @@ import {
 
 } from '@/components/ui/select';
 
-import { Textarea } from '@/components/ui/textarea';
+import TiptapEditor from '@/components/editor/TiptapEditor';
 
 import { ExamManagedQuestionBuilder } from '@/components/exam/exam-managed-question-builder';
 
@@ -62,10 +62,25 @@ import type { DraftQuestionValues } from '@/schema/question.schema';
 import { quizInfoSchema, quizSettingsFormSchema } from '@/schema/quiz.schema';
 
 import { useCreateExam, useExamDetail, useUpdateExam } from '@/hooks/use-exam';
+import { useAuthReady } from '@/hooks/use-auth-ready';
+import { useCourseDetail } from '@/hooks/use-courses';
+import { ExamCoursePublishButton } from '@/components/exam/exam-course-publish-button';
+import { CourseLifecycleStatus } from '@/types/course-status';
+import { useDashboardExamCreateLocalDraft } from '@/hooks/use-dashboard-exam-create-local-draft';
+import { useAuth } from '@/lib/hooks/use-auth';
+import { toast } from '@/lib/toast';
+import { useExamBuilderDraft, type ExamBuilderDraftSaveStatus } from '@/hooks/use-exam-builder-draft';
+import { ExamDraftSaveStatusBadge } from '@/components/exam/exam-draft-save-status-badge';
+import { ExamBuilderDraftProvider } from '@/contexts/exam-builder-draft-context';
+import { ExamDraftRecoveryBanner } from '@/components/exam/exam-draft-recovery-banner';
 
 import type { ExamQuestion } from '@/types/exam.types';
 
 import { defaultQuizSettings } from '@/lib/quiz-utils';
+import {
+  QuizBuilderShell,
+  QUIZ_UNLIMITED_ATTEMPTS,
+} from '@/components/quiz/quiz-builder-shell';
 
 import {
 
@@ -76,6 +91,11 @@ import {
 } from '@/lib/course-builder-navigation';
 
 import { getApiErrorMessage } from '@/lib/auth';
+import {
+  applyRestoredExamMetaToForm,
+  buildExamMetaPayloadFromDetail,
+  examMetaPayloadsEqual,
+} from '@/lib/exam-meta-payload.util';
 
 
 const EXAM_MANAGER_ROLES = [
@@ -116,6 +136,15 @@ function ExamBuilderPageContent({ examId }: ExamBuilderPageProps) {
 
   const returnTo = searchParams.get('returnTo');
 
+  const fromCourseBuilder = returnTo === 'builder' && Boolean(presetCourseSlug);
+
+  const authReady = useAuthReady();
+
+  const { data: linkedCourse } = useCourseDetail(
+    presetCourseSlug ?? '',
+    fromCourseBuilder && authReady,
+  );
+
 
 
   const [view, setView] = useState<BuilderView>('builder');
@@ -154,7 +183,9 @@ function ExamBuilderPageContent({ examId }: ExamBuilderPageProps) {
 
   const [questions, setQuestions] = useState<DraftQuestionValues[]>(createInitialDraftQuestions);
 
+  const addQuestionRef = useRef<(() => void) | null>(null);
 
+  const initializedExamIdRef = useRef<string | null>(null);
 
   const [courses, setCourses] = useState<Array<{ id: string; title: string; slug: string }>>([]);
 
@@ -179,6 +210,25 @@ function ExamBuilderPageContent({ examId }: ExamBuilderPageProps) {
   const createExamMutation = useCreateExam();
 
   const updateExamMutation = useUpdateExam(examId ?? '');
+  const { user } = useAuth();
+  const flushLocalEditsRef = useRef<() => Promise<void>>(async () => undefined);
+  const handleExamDraftStatusChange = useCallback((_status: ExamBuilderDraftSaveStatus) => {
+    // Background draft sync does not block the header Save button; only handleSave toggles isSaving.
+  }, []);
+
+  const examDraft = useExamBuilderDraft({
+    enabled: isEditMode && Boolean(examDetail && user?.id),
+    userId: user?.id,
+    exam: examDetail ?? null,
+    standalone: !fromCourseBuilder,
+    coursePublished: linkedCourse?.status === CourseLifecycleStatus.PUBLISHED,
+    hasUnpublishedChanges: linkedCourse?.hasUnpublishedChanges,
+    activeRevisionWorkspaceId: linkedCourse?.activeRevisionWorkspaceId,
+    courseId: linkedCourse?.id ?? (courseId || null),
+    readOnly: false,
+    flushLocalEditsToQueue: () => flushLocalEditsRef.current(),
+    onStatusChange: handleExamDraftStatusChange,
+  });
 
 
 
@@ -216,7 +266,9 @@ function ExamBuilderPageContent({ examId }: ExamBuilderPageProps) {
 
   useEffect(() => {
 
-    if (!examDetail || !isEditMode) return;
+    if (!examDetail || !isEditMode || !examId || initializedExamIdRef.current === examId) return;
+
+    initializedExamIdRef.current = examId;
 
 
 
@@ -244,9 +296,27 @@ function ExamBuilderPageContent({ examId }: ExamBuilderPageProps) {
 
     setIsPublished(examDetail.assessment.content.isPublished);
 
-  }, [examDetail, isEditMode]);
+  }, [examDetail, examId, isEditMode]);
 
+  const createLocalDraft = useDashboardExamCreateLocalDraft(
+    user?.id,
+    !isEditMode,
+    {
+      title,
+      description,
+      instructions,
+      courseId,
+      passingScore,
+      maxAttempts,
+      timeLimitMinutes,
+      availableFrom,
+      availableTo,
+      isPublished,
+      questions,
+    },
+  );
 
+  const [showCreateRecovery, setShowCreateRecovery] = useState(true);
 
   useEffect(() => {
 
@@ -310,7 +380,13 @@ function ExamBuilderPageContent({ examId }: ExamBuilderPageProps) {
 
   }, [examDetail?.questions, isEditMode, questions]);
 
+  const unlimitedTime = timeLimitMinutes.trim() === '';
+  const unlimitedAttempts = maxAttempts >= QUIZ_UNLIMITED_ATTEMPTS;
 
+  const examPublishSyncBlocking =
+    isSaving ||
+    (examDraft.enabled &&
+      (examDraft.saveStatus === 'saving' || examDraft.saveStatus === 'offline'));
 
   const handleBack = () => {
 
@@ -428,7 +504,7 @@ function ExamBuilderPageContent({ examId }: ExamBuilderPageProps) {
 
     description: description.trim() || undefined,
 
-    instructions: instructions.trim() || undefined,
+    instructions: instructions.trim(),
 
     passingScore,
 
@@ -446,7 +522,50 @@ function ExamBuilderPageContent({ examId }: ExamBuilderPageProps) {
 
   });
 
+  useEffect(() => {
+    flushLocalEditsRef.current = async () => {
+      if (!examDraft.enabled) return;
+      const error = validateForm();
+      if (error) {
+        throw new Error(error);
+      }
+      await examDraft.enqueueExamPatch(buildExamPayload(), { debounced: false });
+    };
+  });
 
+  useEffect(() => {
+    if (!examDraft.enabled || !isEditMode || initializedExamIdRef.current !== examId) return;
+    examDraft.markUnqueuedLocalEdits();
+    const error = validateForm();
+    if (error) return;
+    const timer = setTimeout(() => {
+      const payload = buildExamPayload();
+      if (
+        examDetail &&
+        examMetaPayloadsEqual(payload, buildExamMetaPayloadFromDetail(examDetail))
+      ) {
+        return;
+      }
+      void examDraft.enqueueExamPatch(payload, { debounced: true });
+    }, 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debounced dashboard meta autosave
+  }, [
+    examDraft.enabled,
+    isEditMode,
+    examId,
+    examDetail,
+    title,
+    description,
+    instructions,
+    passingScore,
+    maxAttempts,
+    timeLimitMinutes,
+    availableFrom,
+    availableTo,
+    settings,
+    isPublished,
+  ]);
 
   const handleSave = async () => {
 
@@ -471,11 +590,18 @@ function ExamBuilderPageContent({ examId }: ExamBuilderPageProps) {
     try {
 
       if (isEditMode && examId) {
-
-        await updateExamMutation.mutateAsync(buildExamPayload());
-
+        if (examDraft.enabled) {
+          const sync = await examDraft.ensureDraftSynced();
+          if (!sync.ok) {
+            setFormError(sync.message);
+            return;
+          }
+          toast.success('Exam saved.');
+        } else {
+          await updateExamMutation.mutateAsync(buildExamPayload());
+          toast.success('Exam saved.');
+        }
         return;
-
       }
 
 
@@ -491,6 +617,8 @@ function ExamBuilderPageContent({ examId }: ExamBuilderPageProps) {
       if (courseId) {
         await setCourseFinalExam(courseId, createdExam.assessment.contentId);
       }
+
+      createLocalDraft.clearAfterSuccessfulCreate();
 
       router.replace(
 
@@ -539,449 +667,259 @@ function ExamBuilderPageContent({ examId }: ExamBuilderPageProps) {
 
 
   return (
-
-    <div className="space-y-4">
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-sm">
-
-        <Button type="button" variant="ghost" onClick={handleBack}>
-
-          <ArrowLeft className="mr-2 h-4 w-4" />
-
-          Back
-
-        </Button>
-
-
-
-        <div className="inline-flex rounded-md border bg-muted/40 p-1">
-
-          <Button
-
-            type="button"
-
-            size="sm"
-
-            variant={view === 'builder' ? 'default' : 'ghost'}
-
-            onClick={() => setView('builder')}
-
-          >
-
-            Builder
-
-          </Button>
-
-          <Button
-
-            type="button"
-
-            size="sm"
-
-            variant={view === 'settings' ? 'default' : 'ghost'}
-
-            onClick={() => setView('settings')}
-
-          >
-
-            Settings
-
-          </Button>
-
-        </div>
-
-
-
-        <Button type="button" onClick={handleSave} disabled={isSaving}>
-
-          {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-
-          {isEditMode ? 'Save All' : 'Create Exam'}
-
-        </Button>
-
-      </div>
-
-
-
-      {formError ? (
-
+    <div className="mx-auto w-full space-y-4">
+      {formError && !formError.toLowerCase().includes('title') ? (
         <p className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-
           {formError}
-
         </p>
-
       ) : null}
 
-
-
-      <div className="rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
-
-        <div className="space-y-4">
-
-          <div className="space-y-1.5">
-
-            <Input
-
-              value={title}
-
-              onChange={(event) => {
-
-                setTitle(event.target.value);
-
-                if (formError) setFormError(null);
-
+      {!isEditMode &&
+      createLocalDraft.hasRecoverableDraft &&
+      showCreateRecovery &&
+      createLocalDraft.hydrated ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <p>Unsaved create-form data was found in this browser. Restore it or dismiss to start fresh.</p>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setShowCreateRecovery(false);
+                createLocalDraft.dismissRecoverableDraft();
               }}
+            >
+              Dismiss
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                createLocalDraft.applyRecoverableDraft((value) => {
+                  setTitle(value.title);
+                  setDescription(value.description);
+                  setInstructions(value.instructions);
+                  setCourseId(value.courseId);
+                  setPassingScore(value.passingScore);
+                  setMaxAttempts(value.maxAttempts);
+                  setTimeLimitMinutes(value.timeLimitMinutes);
+                  setAvailableFrom(value.availableFrom);
+                  setAvailableTo(value.availableTo);
+                  setIsPublished(value.isPublished);
+                  setQuestions(value.questions);
+                });
+                setShowCreateRecovery(false);
+              }}
+            >
+              Restore form
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
-              placeholder="Exam title"
-
-              className="border-none px-0 text-2xl font-bold shadow-none focus-visible:ring-0"
-
-              aria-invalid={Boolean(formError?.toLowerCase().includes('title'))}
-
+      <QuizBuilderShell
+        className="px-0"
+        view={view}
+        onViewChange={setView}
+        title={title}
+        titlePlaceholder="Untitled exam"
+        titleError={formError?.toLowerCase().includes('title') ? formError : null}
+        onTitleChange={(value) => {
+          setTitle(value);
+          if (formError) setFormError(null);
+        }}
+        timeLimitMinutes={timeLimitMinutes}
+        onTimeLimitChange={setTimeLimitMinutes}
+        unlimitedTime={unlimitedTime}
+        onUnlimitedTimeChange={(checked) => {
+          if (checked) setTimeLimitMinutes('');
+        }}
+        totalMarks={totalMarks}
+        passingScore={passingScore}
+        onPassingScoreChange={(value) => setPassingScore(value)}
+        maxAttempts={unlimitedAttempts ? QUIZ_UNLIMITED_ATTEMPTS : maxAttempts}
+        onMaxAttemptsChange={(value) => setMaxAttempts(value)}
+        unlimitedAttempts={unlimitedAttempts}
+        onUnlimitedAttemptsChange={(checked) => {
+          setMaxAttempts(checked ? QUIZ_UNLIMITED_ATTEMPTS : 1);
+        }}
+        isVisible={isPublished}
+        onVisibilityToggle={() => setIsPublished((current) => !current)}
+        onAddQuestion={
+          isEditMode && examId
+            ? () => {
+                setView('builder');
+                addQuestionRef.current?.();
+              }
+            : undefined
+        }
+        onSave={() => void handleSave()}
+        saveLabel={isEditMode ? 'Save exam' : 'Create exam'}
+        isSaving={isSaving}
+        draftSaveStatus={
+          isEditMode && examDraft.enabled ? (
+            <ExamDraftSaveStatusBadge status={examDraft.saveStatus} />
+          ) : null
+        }
+        stickyTopClassName="top-0"
+        appearance="exam"
+        leadingActions={
+          <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs font-medium" onClick={handleBack}>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back
+          </Button>
+        }
+        toolbarActions={
+          fromCourseBuilder && presetCourseSlug ? (
+            <ExamCoursePublishButton
+              courseSlug={presetCourseSlug}
+              examSyncBlocking={examPublishSyncBlocking}
             />
-
-            {formError?.toLowerCase().includes('title') ? (
-
-              <p className="text-sm text-destructive">{formError}</p>
-
+          ) : null
+        }
+        builderContent={
+          <>
+            {isEditMode && examId ? (
+              <ExamBuilderDraftProvider value={examDraft.enabled ? examDraft : null}>
+                <ExamDraftRecoveryBanner
+                  recoveryAvailable={examDraft.recoveryAvailable}
+                  saveStatus={examDraft.saveStatus}
+                  saveStatusMessage={examDraft.saveStatusMessage}
+                  pendingOperationCount={examDraft.pendingOperationCount}
+                  onRetrySync={() => examDraft.retrySynchronization()}
+                  onRestore={async () => {
+                    const meta = await examDraft.restoreLocalDraft();
+                    if (meta) {
+                      applyRestoredExamMetaToForm(meta, {
+                        setTitle,
+                        setDescription,
+                        setInstructions,
+                        setPassingScore,
+                        setMaxAttempts,
+                        setTimeLimitMinutes,
+                        setAvailableFrom,
+                        setAvailableTo,
+                        setSettings,
+                        setIsPublished,
+                      });
+                    }
+                  }}
+                  onDismiss={examDraft.dismissRecovery}
+                />
+                <ExamManagedQuestionBuilder examId={examId} addQuestionRef={addQuestionRef} />
+              </ExamBuilderDraftProvider>
+            ) : (
+              <QuizQuestionBuilder questions={questions} onChange={setQuestions} allowEssayTypes />
+            )}
+            {!isEditMode ? (
+              <p className="mt-3 text-sm text-muted-foreground">
+                Choose the course in Settings before creating the exam. From the course builder, the course is filled in automatically.
+              </p>
             ) : null}
-
-          </div>
-
-
-
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-
-            <div className="rounded-md border px-3 py-2">
-
-              <p className="text-xs text-muted-foreground">Time Limit</p>
-
-              <div className="mt-1 flex items-center gap-2">
-
-                <Input
-
-                  type="number"
-
-                  min={1}
-
-                  value={timeLimitMinutes}
-
-                  onChange={(event) => setTimeLimitMinutes(event.target.value)}
-
-                  placeholder="Optional"
-
-                  className="h-8"
-
-                />
-
-                <span className="text-sm text-muted-foreground">min</span>
-
-              </div>
-
-            </div>
-
-            <div className="rounded-md border px-3 py-2">
-
-              <p className="text-xs text-muted-foreground">Total Marks</p>
-
-              <p className="mt-2 text-lg font-semibold">{totalMarks}</p>
-
-            </div>
-
-            <div className="rounded-md border px-3 py-2">
-
-              <p className="text-xs text-muted-foreground">Passing Score</p>
-
-              <div className="mt-1 flex items-center gap-2">
-
-                <Input
-
-                  type="number"
-
-                  min={0}
-
-                  max={100}
-
-                  value={passingScore}
-
-                  onChange={(event) => setPassingScore(Number(event.target.value) || 0)}
-
-                  className="h-8"
-
-                />
-
-                <span className="text-sm text-muted-foreground">%</span>
-
-              </div>
-
-            </div>
-
-            <div className="rounded-md border px-3 py-2">
-
-              <p className="text-xs text-muted-foreground">Max Attempts</p>
-
+          </>
+        }
+        settingsContent={
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="exam-description">Description</Label>
               <Input
-
-                type="number"
-
-                min={1}
-
-                value={maxAttempts}
-
-                onChange={(event) => setMaxAttempts(Number(event.target.value) || 1)}
-
-                className="mt-1 h-8"
-
+                id="exam-description"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Short description"
               />
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </div>
-
-
-
-      {view === 'settings' ? (
-
-        <div className="space-y-4 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
-
-          <div className="space-y-2">
-
-            <Label htmlFor="exam-description">Description</Label>
-
-            <Input
-
-              id="exam-description"
-
-              value={description}
-
-              onChange={(event) => setDescription(event.target.value)}
-
-              placeholder="Short description"
-
-            />
-
-          </div>
-
-
-
-          <div className="space-y-2">
-
-            <Label htmlFor="exam-instructions">Instructions</Label>
-
-            <Textarea
-
-              id="exam-instructions"
-
-              value={instructions}
-
-              onChange={(event) => setInstructions(event.target.value)}
-
-              rows={4}
-
-              placeholder="Explain how learners should complete this exam."
-
-            />
-
-          </div>
-
-
-
-          {lockCourseSelection ? (
-
-            <div className="space-y-2">
-
-              <Label>Course</Label>
-
-              <Input value={courseTitle || courseSlug} disabled />
-
-            </div>
-
-          ) : (
-
-            <div className="space-y-2">
-
-              <Label>Course</Label>
-
-              <Select
-
-                value={courseId}
-
-                onValueChange={(value) => {
-
-                  const selected = courses.find((course) => course.id === value);
-
-                  setCourseId(value);
-
-                  setCourseSlug(selected?.slug ?? '');
-
-                  setCourseTitle(selected?.title ?? '');
-
-                }}
-
-                disabled={isLoadingCourses}
-
-              >
-
-                <SelectTrigger>
-
-                  <SelectValue placeholder={isLoadingCourses ? 'Loading courses...' : 'Select course'} />
-
-                </SelectTrigger>
-
-                <SelectContent>
-
-                  {courses.map((course) => (
-
-                    <SelectItem key={course.id} value={course.id}>
-
-                      {course.title}
-
-                    </SelectItem>
-
-                  ))}
-
-                </SelectContent>
-
-              </Select>
-
-            </div>
-
-          )}
-
-
-
-          <div className="grid gap-4 sm:grid-cols-2">
-
-            <div className="space-y-2">
-
-              <Label htmlFor="exam-available-from">Available from</Label>
-
-              <DateTimePicker
-
-                id="exam-available-from"
-
-                value={availableFrom}
-
-                onChange={setAvailableFrom}
-
-                placeholder="Start date & time"
-
-              />
-
             </div>
 
             <div className="space-y-2">
-
-              <Label htmlFor="exam-available-to">Available to</Label>
-
-              <DateTimePicker
-
-                id="exam-available-to"
-
-                value={availableTo}
-
-                onChange={setAvailableTo}
-
-                placeholder="End date & time"
-
+              <Label>Instructions</Label>
+              <TiptapEditor
+                name="exam-instructions"
+                content={instructions}
+                onChange={setInstructions}
+                placeholder="Explain how learners should complete this exam."
+                compact
+                toolbar="minimal"
+                allowInserts={false}
+                stickyToolbar={false}
               />
-
             </div>
 
-          </div>
+            {lockCourseSelection ? (
+              <div className="space-y-2">
+                <Label>Course</Label>
+                <Input value={courseTitle || courseSlug} disabled />
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <Label>Course</Label>
+                <Select
+                  value={courseId}
+                  onValueChange={(value) => {
+                    const selected = courses.find((course) => course.id === value);
+                    setCourseId(value);
+                    setCourseSlug(selected?.slug ?? '');
+                    setCourseTitle(selected?.title ?? '');
+                  }}
+                  disabled={isLoadingCourses}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder={isLoadingCourses ? 'Loading courses...' : 'Select a course'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {courses.map((course) => (
+                      <SelectItem key={course.id} value={course.id}>
+                        {course.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
-
-
-          <div className="flex items-center justify-between rounded-md border px-3 py-2">
-
-            <Label htmlFor="exam-published">Published</Label>
-
-            <Switch id="exam-published" checked={isPublished} onCheckedChange={setIsPublished} />
-
-          </div>
-
-
-
-          {(
-
-            [
-
-              ['showResults', 'Show results'],
-
-              ['showCorrectAnswers', 'Show correct answers'],
-
-              ['shuffleQuestions', 'Shuffle questions'],
-
-              ['shuffleOptions', 'Shuffle options'],
-
-            ] as const
-
-          ).map(([key, label]) => (
-
-            <div key={key} className="flex items-center justify-between rounded-md border px-3 py-2">
-
-              <Label htmlFor={`exam-${key}`}>{label}</Label>
-
-              <Switch
-
-                id={`exam-${key}`}
-
-                checked={settings[key]}
-
-                onCheckedChange={(checked) =>
-
-                  setSettings((current) => ({ ...current, [key]: checked }))
-
-                }
-
-              />
-
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="exam-available-from">Available from</Label>
+                <DateTimePicker
+                  id="exam-available-from"
+                  value={availableFrom}
+                  onChange={setAvailableFrom}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="exam-available-to">Available until</Label>
+                <DateTimePicker id="exam-available-to" value={availableTo} onChange={setAvailableTo} />
+              </div>
             </div>
 
-          ))}
+            <div className="flex items-center justify-between rounded-md border px-3 py-2">
+              <Label htmlFor="exam-published">Published</Label>
+              <Switch id="exam-published" checked={isPublished} onCheckedChange={setIsPublished} />
+            </div>
 
-        </div>
-
-      ) : null}
-
-
-
-      {view === 'builder' ? (
-
-        isEditMode && examId ? (
-
-          <ExamManagedQuestionBuilder examId={examId} />
-
-        ) : (
-
-          <QuizQuestionBuilder questions={questions} onChange={setQuestions} allowEssayTypes />
-
-        )
-
-      ) : null}
-
-
-
-      {!isEditMode ? (
-
-        <p className="text-sm text-muted-foreground">
-
-          Choose the course in Settings before creating the exam. From the course builder, the course
-
-          is filled in automatically.
-
-        </p>
-
-      ) : null}
-
+            {(
+              [
+                ['showResults', 'Show results'],
+                ['showCorrectAnswers', 'Show correct answers'],
+                ['shuffleQuestions', 'Shuffle questions'],
+                ['shuffleOptions', 'Shuffle options'],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key} className="flex items-center justify-between rounded-md border px-3 py-2">
+                <Label htmlFor={`exam-${key}`}>{label}</Label>
+                <Switch
+                  id={`exam-${key}`}
+                  checked={settings[key]}
+                  onCheckedChange={(checked) =>
+                    setSettings((current) => ({ ...current, [key]: checked }))
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        }
+      />
     </div>
-
   );
 
 }

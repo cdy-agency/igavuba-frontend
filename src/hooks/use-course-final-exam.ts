@@ -6,6 +6,7 @@ import {
   removeCourseFinalExam,
   setCourseFinalExam,
 } from '@/api/course-final-exam.api';
+import { refreshBuilderRevision } from '@/lib/refresh-builder-revision';
 
 export const courseFinalExamQueryKeys = {
   detail: (courseId: string) => ['course-final-exam', courseId] as const,
@@ -26,6 +27,7 @@ export function useSetCourseFinalExam(courseId: string) {
   return useMutation({
     mutationFn: (contentId: string) => setCourseFinalExam(courseId, contentId),
     onSuccess: () => {
+      refreshBuilderRevision(queryClient);
       queryClient.invalidateQueries({ queryKey: courseFinalExamQueryKeys.detail(courseId) });
       queryClient.invalidateQueries({ queryKey: ['exam-list'] });
     },
@@ -38,6 +40,7 @@ export function useRemoveCourseFinalExam(courseId: string) {
   return useMutation({
     mutationFn: () => removeCourseFinalExam(courseId),
     onSuccess: () => {
+      refreshBuilderRevision(queryClient);
       queryClient.invalidateQueries({ queryKey: courseFinalExamQueryKeys.detail(courseId) });
       queryClient.invalidateQueries({ queryKey: ['exam-list'] });
     },

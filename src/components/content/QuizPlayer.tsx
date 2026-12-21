@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Clock, Loader2 } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -18,7 +19,35 @@ import type {
   QuizAttemptSummary,
   QuizSubmitResult,
 } from '@/types/quiz-attempt';
+import {
+  LearnerQuestionInput,
+  isLearnerQuestionAnswered,
+} from '@/components/quiz/learner-question-input';
+import { fillBlankTitleForDisplay } from '@/components/quiz/questions/fill-blanks-question';
+import type { LearnerAnswerState } from '@/types/quiz-attempt';
+import { AttemptSaveStatus as AttemptSaveStatusBadge } from '@/components/quiz/attempt-save-status';
+import { AssessmentProgress } from '@/components/content/assessment-progress';
+import { AssessmentRichText } from '@/components/quiz/assessment-rich-text';
+import { LearnerContentSkeleton } from '@/components/learn/learner-skeleton';
+import { AssessmentFooter } from '@/components/learn/assessment-footer';
+import { useAttemptAutosave } from '@/hooks/use-attempt-autosave';
+import { getStoredAuthState } from '@/lib/auth';
+import { findAttemptAutosaveSnapshotByQuiz } from '@/lib/attempt-autosave-storage';
+import {
+  buildQuizSubmitAnswers,
+  hydrateLearnerAnswerState,
+  hydrateLearnerAnswerStateFromRecord,
+  mergeLearnerAnswerStates,
+} from '@/utils/question-utils';
 import { cn } from '@/lib/utils';
+import {
+  formatQuizAttemptsCap,
+  isUnlimitedQuizAttempts,
+} from '@/lib/quiz-utils';
+import {
+  LearnerAssessmentOutcomeBanner,
+  type LearnerAssessmentOutcome,
+} from '@/components/learn/learner-assessment-outcome-banner';
 
 interface QuizPlayerProps {
   quizId: string;
@@ -32,6 +61,8 @@ interface QuizPlayerProps {
   instructions?: string | null;
   isCompleted?: boolean;
   onContinue?: () => void;
+  onPrevious?: () => void;
+  footerTarget?: HTMLElement | null;
   onProgressUpdated?: (progress: number) => void;
 }
 
@@ -44,6 +75,42 @@ function formatDuration(totalSeconds: number) {
 function getQuestionFeedback(question: LearnerQuizQuestion) {
   const earned = question.earnedPoints ?? 0;
   const total = question.points;
+
+  if (question.requiresManualGrading) {
+    return {
+      label: 'Not automatically graded',
+      detail: 'This response is not included in the automatic score.',
+      className: 'border-amber-200 bg-amber-50 text-amber-900',
+    };
+  }
+
+  if (question.gradingUnavailable) {
+    return {
+      label: 'Unable to grade',
+      detail: 'This question needs attention from the course instructor.',
+      className: 'border-amber-200 bg-amber-50 text-amber-900',
+    };
+  }
+
+  if (question.type === QuestionType.MATCHING && question.totalCorrectOptions) {
+    const correct = question.correctSelections ?? 0;
+    const totalPairs = question.totalCorrectOptions;
+    const count = `${correct} of ${totalPairs} pairs correct`;
+    if (earned > 0 && earned < total) {
+      return {
+        label: 'Partially correct',
+        detail: `${count} · earned ${earned}/${total} points`,
+        className: 'border-amber-200 bg-amber-50 text-amber-900',
+      };
+    }
+    if (earned === 0 && correct > 0 && question.allowPartialCredit === false) {
+      return {
+        label: 'Incorrect',
+        detail: `${count} · earned 0/${total} points (partial credit is off)`,
+        className: 'border-destructive/30 bg-destructive/5 text-destructive',
+      };
+    }
+  }
 
   if (earned >= total) {
     return {
@@ -73,6 +140,42 @@ function getQuestionFeedback(question: LearnerQuizQuestion) {
     detail: `Earned 0/${total} point${total === 1 ? '' : 's'}`,
     className: 'border-destructive/30 bg-destructive/5 text-destructive',
   };
+}
+
+function QuestionAnswerReview({ question }: { question: LearnerQuizQuestion }) {
+  if (question.options.length) return null;
+
+  let answers: string[] = [];
+  const response = question.textResponse;
+
+  if (question.type === QuestionType.MATCHING && question.matching && response && typeof response === 'object' && !Array.isArray(response)) {
+    const mapping = response as Record<string, unknown>;
+    const rightItems = new Map(question.matching.rightItems.map((item) => [item.id, item.text]));
+    answers = question.matching.leftItems.map((item) => {
+      const selected = mapping[item.id];
+      return `${item.text}: ${typeof selected === 'string' ? rightItems.get(selected) ?? 'Unavailable' : 'No answer'}`;
+    });
+  } else if (question.type === QuestionType.FILE_UPLOAD && Array.isArray(response)) {
+    answers = response.map((file: unknown) =>
+      file && typeof file === 'object' && 'fileName' in file && typeof file.fileName === 'string'
+        ? file.fileName : 'Submitted file',
+    );
+  } else if (Array.isArray(response)) {
+    answers = response.map((value, index) => `Blank ${index + 1}: ${typeof value === 'string' && value.trim() ? value : 'No answer'}`);
+  } else if (typeof response === 'string' || typeof response === 'number') {
+    answers = [String(response)];
+  } else if (question.textAnswer?.trim()) {
+    answers = [question.textAnswer.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim()];
+  }
+
+  return (
+    <div className="mt-3 text-sm text-foreground">
+      <p className="font-semibold">Your answer</p>
+      {answers.length ? answers.map((answer, index) => (
+        <p key={index} className="mt-1 whitespace-pre-wrap break-words">{answer}</p>
+      )) : <p className="mt-1 text-muted-foreground">No answer recorded</p>}
+    </div>
+  );
 }
 
 function getOptionReviewClass(
@@ -157,8 +260,8 @@ function QuizResultView({
   if (!result) return null;
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-4 rounded-lg border bg-muted/20 p-5 sm:grid-cols-3">
+    <div className="space-y-8">
+      <div className="grid grid-cols-1 gap-5 border-y border-slate-200 py-5 sm:grid-cols-3 sm:gap-8">
         <div>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Score</p>
           <p className="mt-1 text-2xl font-semibold">
@@ -180,36 +283,43 @@ function QuizResultView({
               result.passed ? 'text-emerald-600' : 'text-destructive',
             )}
           >
-            {result.timeLimitExceeded ? 'Failed (Time exceeded)' : result.passed ? 'Passed' : 'Failed'}
+            {result.passed ? 'Passed' : 'Failed'}{result.timeLimitExceeded ? ' (Time expired)' : ''}
           </p>
         </div>
       </div>
 
       {result.result?.questions?.length ? (
         <div className="space-y-4">
-          <h3 className="text-lg font-semibold">Review your answers</h3>
+          <h3 className="pb-1 text-lg font-semibold text-slate-900">Review your answers</h3>
           {result.result.questions.map((question, index) => {
             const feedback = getQuestionFeedback(question);
 
             return (
-              <div key={question.id} className="rounded-lg border p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      Question {index + 1}
-                    </p>
-                    <p className="mt-1 font-medium">{question.title}</p>
-                  </div>
-                  <span
-                    className={cn(
-                      'rounded-full border px-3 py-1 text-xs font-semibold',
-                      feedback.className,
-                    )}
-                  >
-                    {feedback.label}
-                  </span>
+              <div
+                key={question.id}
+                className={cn(
+                  'rounded-md border p-4 sm:p-5',
+                  question.requiresManualGrading || question.gradingUnavailable
+                    ? 'border-amber-100 bg-amber-50/60'
+                    : (question.earnedPoints ?? 0) >= question.points
+                      ? 'border-emerald-100 bg-emerald-50/60'
+                      : (question.earnedPoints ?? 0) > 0
+                        ? 'border-amber-100 bg-amber-50/60'
+                        : 'border-rose-100 bg-rose-50/50',
+                )}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-slate-600">Question {index + 1}</p>
+                    <span className={cn('text-xs font-semibold', feedback.label === 'Correct' ? 'text-emerald-700' : feedback.label === 'Incorrect' ? 'text-rose-700' : 'text-amber-800')}>
+                      {feedback.label}
+                    </span>
                 </div>
-                <p className="mt-2 text-sm text-muted-foreground">{feedback.detail}</p>
+                    <p className="mt-2 text-[15px] font-medium leading-relaxed text-slate-900">
+                      {question.type === QuestionType.FILL_BLANKS
+                        ? fillBlankTitleForDisplay(question.title)
+                        : question.title}
+                    </p>
+                <QuestionAnswerReview question={question} />
                 <ul className="mt-3 space-y-2">
                   {question.options.map((option) => {
                     const optionClass = getOptionReviewClass(option, showCorrectAnswers);
@@ -217,9 +327,10 @@ function QuizResultView({
                     return (
                       <li
                         key={option.id}
-                        className={cn('rounded-md border px-3 py-2 text-sm', optionClass)}
+                        className={cn('rounded-md border px-3 py-2.5 text-sm', optionClass)}
                       >
                         <div className="flex flex-wrap items-center gap-2">
+                          <span className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded-full border', option.wasSelected ? 'border-current' : 'border-slate-300')} aria-hidden>{option.wasSelected ? <span className="h-2 w-2 rounded-full bg-current" /> : null}</span>
                           <span>{option.text}</span>
                           {option.wasSelected ? (
                             <span className="text-xs font-medium uppercase tracking-wide opacity-80">
@@ -235,6 +346,10 @@ function QuizResultView({
                     );
                   })}
                 </ul>
+                {question.options.some((option) => option.wasSelected) ? (
+                  <p className="mt-3 text-sm font-medium text-slate-700">Your answer: {question.options.filter((option) => option.wasSelected).map((option) => option.text).join(', ')}</p>
+                ) : null}
+                <p className="mt-2 text-xs text-slate-500">{feedback.detail}</p>
                 {showCorrectAnswers && question.explanation ? (
                   <p className="mt-3 text-sm text-muted-foreground">{question.explanation}</p>
                 ) : null}
@@ -253,13 +368,15 @@ export function QuizPlayer({
   courseSlug,
   contentId,
   quizMeta,
-  title,
   description,
   instructions,
   isCompleted,
   onContinue,
+  onPrevious,
+  footerTarget,
   onProgressUpdated,
 }: QuizPlayerProps) {
+  const reduceMotion = useReducedMotion();
   const { data: attemptHistory, isPending: isHistoryPending } = useMyQuizAttempts(
     quizId,
     courseId,
@@ -270,13 +387,32 @@ export function QuizPlayer({
   const [phase, setPhase] = useState<'intro' | 'attempt' | 'result'>('intro');
   const [attemptData, setAttemptData] = useState<QuizAttemptStartPayload | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const [answerState, setAnswerState] = useState<LearnerAnswerState>({
+    optionIds: {},
+    textAnswers: {},
+    textResponses: {},
+  });
   const [submitResult, setSubmitResult] = useState<QuizSubmitResult | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [selectedAttemptId, setSelectedAttemptId] = useState<string | null>(null);
+  const [saveRevision, setSaveRevision] = useState(0);
+  const [isFinalizing, setIsFinalizing] = useState(false);
+  const [expiredSubmitFailed, setExpiredSubmitFailed] = useState(false);
+  const submittingRef = useRef(false);
+  const learnerUserId = getStoredAuthState()?.user.id ?? '';
+  const timeExpired = Boolean(
+    phase === 'attempt' &&
+      attemptData?.timeLimitMinutes &&
+      (remainingSeconds === 0 ||
+        Date.now() >= new Date(attemptData.startedAt).getTime() + attemptData.timeLimitMinutes * 60_000),
+  );
 
+  const attemptsCap = attemptHistory?.maxAttempts ?? quizMeta.maxAttempts;
+  const unlimitedAttempts = isUnlimitedQuizAttempts(attemptsCap);
   const attemptsRemaining =
-    submitResult?.attemptsRemaining ?? attemptHistory?.attemptsRemaining ?? quizMeta.maxAttempts;
+    submitResult?.attemptsRemaining ??
+    attemptHistory?.attemptsRemaining ??
+    (unlimitedAttempts ? attemptsCap : quizMeta.maxAttempts);
   const hasPassed =
     submitResult?.passed === true ||
     attemptHistory?.bestPassed === true ||
@@ -293,6 +429,22 @@ export function QuizPlayer({
       ),
     [attemptHistory?.attempts],
   );
+  const hasFailedAttempt = submittedAttempts.length > 0 && !hasPassed;
+  const quizOutcome = useMemo((): LearnerAssessmentOutcome | null => {
+    if (hasPassed) return 'passed';
+    if (isCompleted && !hasFailedAttempt) return 'completed';
+    if (phase === 'attempt' || inProgressAttempt) return null;
+    if (hasFailedAttempt && canAttempt) return 'failed-retry';
+    if (hasFailedAttempt && !canAttempt) return 'failed-exhausted';
+    return null;
+  }, [
+    canAttempt,
+    hasFailedAttempt,
+    hasPassed,
+    inProgressAttempt,
+    isCompleted,
+    phase,
+  ]);
   const bestAttemptId = useMemo(() => {
     if (!submittedAttempts.length) return null;
     return submittedAttempts.reduce((best: QuizAttemptSummary, attempt: QuizAttemptSummary) =>
@@ -334,19 +486,55 @@ export function QuizPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remainingSeconds, phase]);
 
-  const selectedForCurrent = currentQuestion ? answers[currentQuestion.id] ?? [] : [];
-
   const allAnswered = useMemo(
-    () => questions.every((question) => (answers[question.id]?.length ?? 0) > 0),
-    [answers, questions],
+    () => questions.every((question) => isLearnerQuestionAnswered(question, answerState)),
+    [answerState, questions],
   );
+
+  const currentQuestionAnswered = currentQuestion
+    ? isLearnerQuestionAnswered(currentQuestion, answerState)
+    : false;
+
+  const { status: autosaveStatus, lastSavedAt, flushNow, clearSnapshot } = useAttemptAutosave({
+    enabled: phase === 'attempt' && Boolean(attemptData?.attemptId) && !timeExpired,
+    kind: 'quiz',
+    assessmentId: quizId,
+    courseId,
+    userId: learnerUserId,
+    attemptId: attemptData?.attemptId ?? null,
+    saveRevision,
+    onSaveRevisionChange: setSaveRevision,
+    questions,
+    answerState,
+    currentQuestionIndex: currentIndex,
+    remainingSeconds,
+  });
 
   const handleStart = async () => {
     try {
       const response = await startAttempt.mutateAsync();
-      setAttemptData(response.data);
-      setAnswers({});
-      setCurrentIndex(0);
+      const data = response.data;
+      let restoredState = hydrateLearnerAnswerState(data.savedAnswers ?? []);
+      const localSnapshot =
+        learnerUserId
+          ? await findAttemptAutosaveSnapshotByQuiz(quizId, learnerUserId)
+          : null;
+      if (localSnapshot && localSnapshot.attemptId === data.attemptId) {
+        restoredState = mergeLearnerAnswerStates(
+          restoredState,
+          hydrateLearnerAnswerStateFromRecord(localSnapshot.answers),
+        );
+      }
+      setAttemptData(data);
+      setRemainingSeconds(null);
+      setAnswerState(restoredState);
+      setCurrentIndex(
+        localSnapshot?.attemptId === data.attemptId
+          ? (localSnapshot.currentQuestionIndex ?? data.currentQuestionIndex ?? 0)
+          : (data.currentQuestionIndex ?? 0),
+      );
+      setSaveRevision(data.saveRevision ?? 0);
+      setExpiredSubmitFailed(false);
       setSubmitResult(null);
       setSelectedAttemptId(null);
       setPhase('attempt');
@@ -400,38 +588,25 @@ export function QuizPlayer({
 
   const displayResult = selectedAttemptId ? historicalResult : submitResult;
 
-  const handleOptionToggle = (question: LearnerQuizQuestion, optionId: string, checked: boolean) => {
-    setAnswers((current) => {
-      const existing = current[question.id] ?? [];
-
-      if (question.type === QuestionType.MULTIPLE_CHOICE) {
-        const next = checked
-          ? Array.from(new Set([...existing, optionId]))
-          : existing.filter((id) => id !== optionId);
-        return { ...current, [question.id]: next };
-      }
-
-      return { ...current, [question.id]: checked ? [optionId] : [] };
-    });
-  };
-
   const handleSubmit = async (autoFromTimer = false) => {
-    if (!attemptData) return;
+    if (!attemptData || submittingRef.current) return;
 
     const payload = {
       attemptId: attemptData.attemptId,
-      answers: questions.map((question) => ({
-        questionId: question.id,
-        selectedOptionIds: answers[question.id] ?? [],
-      })),
+      answers: buildQuizSubmitAnswers(questions, answerState),
     };
 
     if (!autoFromTimer && !allAnswered) {
       return;
     }
 
+    submittingRef.current = true;
+    setIsFinalizing(true);
+    setExpiredSubmitFailed(false);
     try {
+      if (!autoFromTimer && !timeExpired) await flushNow();
       const response = await submitAttempt.mutateAsync(payload);
+      await clearSnapshot();
       setSelectedAttemptId(null);
       setSubmitResult(response.data);
       setPhase('result');
@@ -439,26 +614,31 @@ export function QuizPlayer({
         onProgressUpdated?.(response.data.courseProgress);
       }
     } catch {
-      // toast handled in hook
+      if (
+        autoFromTimer || timeExpired ||
+        (attemptData.timeLimitMinutes &&
+          Date.now() >= new Date(attemptData.startedAt).getTime() + attemptData.timeLimitMinutes * 60_000)
+      ) {
+        setExpiredSubmitFailed(true);
+      }
+    } finally {
+      submittingRef.current = false;
+      setIsFinalizing(false);
     }
   };
 
-  if (isHistoryPending) {
-    return (
-      <div className="flex min-h-[240px] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+  if (isHistoryPending && !attemptHistory) {
+    return <LearnerContentSkeleton />;
   }
 
   if (phase === 'intro') {
     return (
       <div className="space-y-6">
-        <div className="rounded-lg border border-orange-200 bg-orange-50 px-5 py-4 dark:border-orange-900/40 dark:bg-orange-950/20">
+        <div className="border-l-4 border-blue-500 bg-blue-50/60 px-5 py-4">
           <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 text-orange-600" />
+            <CheckCircle2 className="mt-0.5 h-5 w-5 text-blue-600" />
             <div>
-              <h3 className="font-semibold text-foreground">{title}</h3>
+              <h3 className="font-semibold text-foreground">Quiz</h3>
               {description ? (
                 <p className="mt-1 text-sm text-muted-foreground">{description}</p>
               ) : null}
@@ -466,13 +646,33 @@ export function QuizPlayer({
           </div>
         </div>
 
-        <div className="grid gap-3 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2">
+        {quizOutcome ? (
+          <LearnerAssessmentOutcomeBanner
+            kind="quiz"
+            outcome={quizOutcome}
+            courseSlug={courseSlug}
+            contentId={contentId}
+            attemptsRemaining={attemptsRemaining}
+            onRetry={
+              quizOutcome === 'failed-retry'
+                ? () => {
+                    setSelectedAttemptId(null);
+                    void handleStart();
+                  }
+                : undefined
+            }
+          />
+        ) : null}
+
+        <div className="grid gap-4 border-y border-slate-200 py-5 sm:grid-cols-2">
           <p className="text-sm">
             <span className="font-medium">Passing score:</span> {quizMeta.passingScore}%
           </p>
           <p className="text-sm">
-            <span className="font-medium">Attempts remaining:</span> {attemptsRemaining} /{' '}
-            {quizMeta.maxAttempts}
+            <span className="font-medium">Attempts remaining:</span>{' '}
+            {unlimitedAttempts
+              ? 'Unlimited'
+              : `${attemptsRemaining} / ${formatQuizAttemptsCap(attemptsCap)}`}
           </p>
           <p className="text-sm">
             <span className="font-medium">Time limit:</span>{' '}
@@ -489,7 +689,7 @@ export function QuizPlayer({
         </div>
 
         {showAttemptHistory ? (
-          <div className="space-y-3 rounded-lg border p-4">
+          <div className="space-y-3 border-t border-slate-200 pt-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Your marks</h3>
               {attemptHistory?.bestPercentage != null ? (
@@ -551,15 +751,7 @@ export function QuizPlayer({
         ) : null}
 
         {instructions || attemptData?.instructions ? (
-          <div className="rounded-lg border px-4 py-3 text-sm text-muted-foreground">
-            {instructions || attemptData?.instructions}
-          </div>
-        ) : null}
-
-        {hasPassed ? (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm text-emerald-900">
-            You have already passed this quiz. No further attempts are needed.
-          </div>
+          <AssessmentRichText value={instructions || attemptData?.instructions || ''} className="rounded-lg border px-4 py-3 text-muted-foreground" />
         ) : null}
 
         {inProgressAttempt && !hasPassed ? (
@@ -591,27 +783,40 @@ export function QuizPlayer({
               No Attempts Left
             </Button>
           ) : null}
-          {hasPassed || attemptHistory?.attemptsUsed ? (
-            <Button type="button" variant={hasPassed ? 'default' : 'outline'} onClick={onContinue}>
-              Continue Learning
-            </Button>
-          ) : null}
         </div>
+        {hasPassed || attemptHistory?.attemptsUsed ? (
+          <AssessmentFooter target={footerTarget} onPrevious={onPrevious}>
+            <Button type="button" variant={hasPassed ? 'default' : 'outline'} onClick={onContinue}>Continue Learning</Button>
+          </AssessmentFooter>
+        ) : null}
       </div>
     );
   }
 
   if (phase === 'result') {
     if (selectedAttemptId && isSelectedAttemptPending) {
-      return (
-        <div className="flex min-h-[240px] items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
-      );
+      return <LearnerContentSkeleton />;
     }
 
     return (
       <div className="space-y-6">
+        {quizOutcome ? (
+          <LearnerAssessmentOutcomeBanner
+            kind="quiz"
+            outcome={quizOutcome}
+            courseSlug={courseSlug}
+            contentId={contentId}
+            attemptsRemaining={attemptsRemaining}
+            onRetry={
+              quizOutcome === 'failed-retry'
+                ? () => {
+                    setSelectedAttemptId(null);
+                    setPhase('intro');
+                  }
+                : undefined
+            }
+          />
+        ) : null}
         {selectedAttemptId ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
@@ -653,50 +858,61 @@ export function QuizPlayer({
               Try Again ({attemptsRemaining} left)
             </Button>
           ) : null}
-          <Button type="button" onClick={onContinue}>
-            Continue Learning
-          </Button>
         </div>
+        <AssessmentFooter target={footerTarget} onPrevious={onPrevious}>
+          <Button type="button" onClick={onContinue}>Continue Learning</Button>
+        </AssessmentFooter>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 px-4 py-3">
-        <p className="text-sm font-medium">
-          Question {currentIndex + 1} of {questions.length}
-        </p>
-        {remainingSeconds !== null ? (
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <Clock className="h-4 w-4" />
-            {formatDuration(remainingSeconds)}
-          </div>
-        ) : null}
-      </div>
+      <AssessmentProgress current={currentIndex + 1} total={questions.length}>
+          <AttemptSaveStatusBadge status={autosaveStatus} lastSavedAt={lastSavedAt} />
+          {remainingSeconds !== null ? (
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <Clock className="h-4 w-4" />
+              {formatDuration(remainingSeconds)}
+            </div>
+          ) : null}
+      </AssessmentProgress>
+
+      {timeExpired ? (
+        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {expiredSubmitFailed
+            ? 'Time is up. Your quiz could not be submitted. Check your connection and try again.'
+            : 'Time is up. Submitting your saved answers...'}
+          {expiredSubmitFailed ? (
+            <Button type="button" variant="outline" className="ml-3" onClick={() => void handleSubmit(true)} disabled={isFinalizing}>
+              Retry submission
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       {currentQuestion ? (
-        <div className="space-y-4">
+        <motion.div key={currentQuestion.id} initial={reduceMotion ? false : { opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }} className="space-y-6 py-2">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <p className="inline-flex items-center rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
               {currentQuestion.points} point{currentQuestion.points === 1 ? '' : 's'}
             </p>
-            <h3 className="mt-1 text-lg font-semibold">{currentQuestion.title}</h3>
+            {currentQuestion.type === QuestionType.FILL_BLANKS ? (
+              currentQuestion.instructions ? (
+                <AssessmentRichText value={currentQuestion.instructions} className="mt-1 text-muted-foreground" />
+              ) : null
+            ) : (
+              <><h3 className="mt-2 text-xl font-semibold leading-relaxed text-slate-900">{currentQuestion.title}</h3>{currentQuestion.instructions ? <AssessmentRichText value={currentQuestion.instructions} className="mt-2 text-muted-foreground" /> : null}</>
+            )}
           </div>
 
-          <div className="space-y-2">
-            {currentQuestion.options.map((option) => (
-              <OptionControl
-                key={option.id}
-                question={currentQuestion}
-                optionId={option.id}
-                checked={selectedForCurrent.includes(option.id)}
-                onToggle={(checked) => handleOptionToggle(currentQuestion, option.id, checked)}
-                disabled={submitAttempt.isPending}
-              />
-            ))}
-          </div>
-        </div>
+          <LearnerQuestionInput
+            question={currentQuestion}
+            state={answerState}
+            onStateChange={setAnswerState}
+            disabled={timeExpired || isFinalizing || submitAttempt.isPending}
+          />
+        </motion.div>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
@@ -704,7 +920,7 @@ export function QuizPlayer({
           type="button"
           variant="outline"
           onClick={() => setCurrentIndex((index) => Math.max(0, index - 1))}
-          disabled={currentIndex === 0 || submitAttempt.isPending}
+          disabled={timeExpired || isFinalizing || currentIndex === 0 || submitAttempt.isPending}
         >
           <ChevronLeft className="mr-1 h-4 w-4" />
           Previous
@@ -714,7 +930,7 @@ export function QuizPlayer({
           <Button
             type="button"
             onClick={() => setCurrentIndex((index) => Math.min(questions.length - 1, index + 1))}
-            disabled={selectedForCurrent.length === 0 || submitAttempt.isPending}
+            disabled={timeExpired || isFinalizing || !currentQuestionAnswered || submitAttempt.isPending}
           >
             Next
             <ChevronRight className="ml-1 h-4 w-4" />
@@ -723,7 +939,7 @@ export function QuizPlayer({
           <Button
             type="button"
             onClick={() => handleSubmit(false)}
-            disabled={!allAnswered || submitAttempt.isPending}
+            disabled={timeExpired || isFinalizing || !allAnswered || submitAttempt.isPending}
           >
             {submitAttempt.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />

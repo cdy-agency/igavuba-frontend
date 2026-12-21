@@ -5,7 +5,17 @@ import type { ContentType } from '@/types/content';
 
 export type LessonCreateType = 'text' | 'video' | 'document' | 'quiz' | 'assignment' | 'exam';
 
-export type BuilderSaveStatus = 'idle' | 'saving' | 'pending' | 'offline' | 'saved';
+export type BuilderSaveStatus =
+  | 'idle'
+  | 'editing'
+  | 'saving'
+  | 'pending'
+  | 'offline'
+  | 'reconnecting'
+  | 'saved'
+  | 'failed'
+  | 'conflict'
+  | 'stuck';
 
 export interface BuilderSaveState {
   status: BuilderSaveStatus;

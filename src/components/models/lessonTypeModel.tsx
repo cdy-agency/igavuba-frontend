@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   FileText,
@@ -115,7 +116,20 @@ export const LessonTypeModal: React.FC<LessonTypeModalProps> = ({
   onClose,
   onSelectType,
 }) => {
-  if (!isOpen) return null;
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen]);
 
   const handleTypeClick = (typeId: string) => {
     const type = ASSESSMENT_TYPES.find((item) => item.id === typeId);
@@ -124,18 +138,29 @@ export const LessonTypeModal: React.FC<LessonTypeModalProps> = ({
     onClose();
   };
 
-  return (
+  if (!isOpen || !mounted) return null;
+
+  return createPortal(
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]"
+        className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-[2px]"
         onClick={onClose}
+        aria-hidden
       />
 
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="w-full max-w-lg overflow-hidden rounded-xl border border-border bg-card shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 pointer-events-none">
+        <div
+          role="dialog"
+          aria-modal
+          aria-labelledby="lesson-type-modal-title"
+          className="pointer-events-auto w-full max-w-lg overflow-hidden rounded-xl border border-border bg-card shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+        >
           <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
             <div>
-              <h2 className="text-[14px] font-semibold text-foreground leading-tight">
+              <h2
+                id="lesson-type-modal-title"
+                className="text-[14px] font-semibold text-foreground leading-tight"
+              >
                 Select lesson type
               </h2>
               <p className="mt-0.5 text-[11px] text-muted-foreground">
@@ -188,6 +213,7 @@ export const LessonTypeModal: React.FC<LessonTypeModalProps> = ({
           </div>
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   );
 };

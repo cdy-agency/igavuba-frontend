@@ -1,20 +1,23 @@
 'use client';
 
 import React from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   FileText,
-  Video,
-  FileType,
-  Loader,
+  File,
+  FilePenLine,
+  ListChecks,
+  PlaySquare,
   ChevronUp,
   CheckCircle2,
   Circle,
   Award,
   Lock,
-  ClipboardCheck,
+  FileBadge2,
 } from 'lucide-react';
 import { ContentType } from '@/types/content';
 import type { LessonItem, ModuleItem } from '@/types/learning';
+import { CurriculumSkeleton } from '@/components/learn/learner-skeleton';
 
 type Props = {
   modules: (ModuleItem & { locked?: boolean })[];
@@ -40,17 +43,17 @@ type Props = {
 const getContentIcon = (type: string) => {
   switch (String(type).toUpperCase()) {
     case ContentType.TEXT:
-      return <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />;
+      return <FileText className="h-4 w-4 text-blue-600 dark:text-blue-400" />;
     case ContentType.VIDEO:
-      return <Video className="w-4 h-4 sm:w-5 sm:h-5 text-purple-600 dark:text-purple-400" />;
+      return <PlaySquare className="h-4 w-4 text-sky-600 dark:text-sky-400" />;
     case ContentType.DOCUMENT:
-      return <FileType className="w-4 h-4 sm:w-5 sm:h-5 text-green-600 dark:text-green-400" />;
+      return <File className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />;
     case ContentType.QUIZ:
-      return <ClipboardCheck className="w-4 h-4 sm:w-5 sm:h-5 text-orange-600 dark:text-orange-400" />;
+      return <ListChecks className="h-4 w-4 text-amber-700 dark:text-amber-400" />;
     case ContentType.ASSIGNMENT:
-      return <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-yellow-600 dark:text-yellow-400" />;
+      return <FilePenLine className="h-4 w-4 text-violet-600 dark:text-violet-400" />;
     case ContentType.EXAM:
-      return <ClipboardCheck className="w-4 h-4 sm:w-5 sm:h-5 text-rose-600 dark:text-rose-400" />;
+      return <FileBadge2 className="h-4 w-4 text-rose-600 dark:text-rose-400" />;
     default:
       return <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-gray-500 dark:text-gray-400" />;
   }
@@ -99,8 +102,9 @@ const ModuleList: React.FC<Props> = ({
   moduleLessonsComplete = true,
   finalExamPaymentLocked = false,
 }) => {
+  const reduceMotion = useReducedMotion();
   return (
-    <div className="min-h-screen bg-gray-100 dark:bg-gray-900">
+    <div className="min-h-full bg-white pb-8 dark:bg-gray-900">
       {modules.map((module) => {
         const isExpanded = module.expanded;
         const isLocked = !!module.locked;
@@ -108,20 +112,23 @@ const ModuleList: React.FC<Props> = ({
         return (
           <div
             key={module.id}
-            className="bg-white dark:bg-gray-800 shadow-sm dark:shadow-gray-900/50 overflow-hidden"
+            className="overflow-hidden border-b border-slate-200 dark:border-gray-700"
           >
             {/* Module Header */}
             <button
+              type="button"
               onClick={() => onToggleModule(module.id)}
-              className={`w-full flex items-center justify-between transition-colors ${
+              aria-expanded={isExpanded && !isLocked}
+              aria-controls={`module-lessons-${module.id}`}
+              className={`flex w-full items-center justify-between transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
                 isLocked
-                  ? 'bg-gray-500 dark:bg-gray-600 cursor-not-allowed opacity-80'
-                  : 'bg-gray-600 dark:bg-gray-700 hover:bg-gray-700 dark:hover:bg-gray-600'
+                  ? 'bg-gray-500 text-white opacity-80 dark:bg-gray-600'
+                  : 'bg-gray-600 text-white hover:bg-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600'
               }`}
             >
               <div className="flex items-center gap-2 sm:gap-3 flex-1 px-4 py-2 sm:py-3">
                 <div className="text-left min-w-0">
-                  <div className="text-xs sm:text-sm font-bold text-white tracking-wide break-words">
+                  <div className="break-words text-sm font-semibold leading-snug">
                     {module.title}
                   </div>
                 </div>
@@ -129,17 +136,17 @@ const ModuleList: React.FC<Props> = ({
 
               <div className="flex items-center gap-2 sm:gap-3 px-4">
                 {!isLocked && (
-                  <span className="text-white font-medium text-xs sm:text-sm">
+                  <span className="text-xs font-medium text-white">
                     {getProgress(module.lessons ?? [])}
                   </span>
                 )}
                 <div className="w-6 h-6 sm:w-8 sm:h-8 flex items-center justify-center">
                   {isLocked ? (
-                    <Lock size={18} className="text-white" />
+                    <Lock size={16} />
                   ) : (
                     <ChevronUp
                       size={16}
-                      className={`text-white transition-transform ${isExpanded ? 'rotate-0' : 'rotate-180'}`}
+                      className={`text-white transition-transform motion-reduce:transition-none ${isExpanded ? 'rotate-0' : 'rotate-180'}`}
                     />
                   )}
                 </div>
@@ -147,12 +154,11 @@ const ModuleList: React.FC<Props> = ({
             </button>
 
             {/* Lessons */}
+            <AnimatePresence initial={false}>
             {isExpanded && !isLocked && (
-              <div className="bg-gray-100 dark:bg-gray-900">
+              <motion.div id={`module-lessons-${module.id}`} initial={reduceMotion ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={reduceMotion ? undefined : { height: 0, opacity: 0 }} transition={{ duration: reduceMotion ? 0 : 0.2 }} className="overflow-hidden bg-white dark:bg-gray-900">
                 {fetchingModules[module.id] ? (
-                  <div className="flex justify-center py-4 sm:py-6">
-                    <Loader className="w-5 h-5 sm:w-6 sm:h-6 text-primary dark:text-primary animate-spin" />
-                  </div>
+                  <CurriculumSkeleton />
                 ) : (
                   (module.lessons ?? []).map((lesson, lessonIndex) => {
                     const active = selectedLesson?.id === lesson.id;
@@ -166,6 +172,8 @@ const ModuleList: React.FC<Props> = ({
                     return (
                       <button
                         key={lesson.id}
+                        type="button"
+                        aria-current={active ? 'step' : undefined}
                         onClick={() => {
                           if (isPaymentLocked) {
                             onPaymentLockedLessonSelect?.();
@@ -177,27 +185,23 @@ const ModuleList: React.FC<Props> = ({
                           }
                           onSelectLesson(lesson);
                         }}
-                        className={`w-full flex items-center gap-3 transition-all text-left py-2 pr-8 sm:pr-6 ${
+                        className={`flex w-full items-center gap-3 border-l-[3px] py-3 pl-3 pr-4 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
                           isPaymentLocked || isLessonBlocked
-                            ? 'opacity-50 cursor-not-allowed bg-white dark:bg-gray-800 border-l-4 border-transparent'
+                            ? 'border-transparent bg-white opacity-60 dark:bg-gray-900'
                             : active
-                              ? 'bg-blue-50 dark:bg-blue-900/30 border-l-4 border-primary'
-                              : 'bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 border-l-4 border-transparent'
+                              ? 'border-primary bg-blue-50/80 dark:bg-blue-950/40'
+                              : 'border-transparent bg-white hover:bg-slate-50 dark:bg-gray-900 dark:hover:bg-gray-800'
                         }`}
                       >
                         {/* Icon */}
-                        <div className="shrink-0 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center">
-                          {isPaymentLocked || isLessonBlocked ? (
-                            <Lock className="w-4 h-4 sm:w-5 sm:h-5 text-gray-400 dark:text-gray-500" />
-                          ) : (
-                            getContentIcon(lesson.type ?? '')
-                          )}
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 dark:bg-gray-800">
+                          {getContentIcon(lesson.type ?? '')}
                         </div>
 
                         {/* Lesson Info */}
                         <div className="flex-1 min-w-0">
                           <div
-                            className={`text-sm sm:text-base font-medium ${
+                            className={`break-words text-sm font-medium leading-snug ${
                               isPaymentLocked || isLessonBlocked
                                 ? 'text-gray-400 dark:text-gray-500'
                                 : active
@@ -207,7 +211,7 @@ const ModuleList: React.FC<Props> = ({
                           >
                             {lesson.title}
                           </div>
-                          <div className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
+                          <div className="mt-1 text-xs leading-snug text-gray-500 dark:text-gray-400">
                             {isPaymentLocked
                               ? hasPendingPayment
                                 ? 'Awaiting payment confirmation'
@@ -236,41 +240,32 @@ const ModuleList: React.FC<Props> = ({
                 )}
 
                 {modules[modules?.length - 1]?.id === module.id && finalExamLesson ? (
-                  <div className="border-t border-dashed border-amber-300/80 bg-amber-50/40 px-2 py-2 dark:border-amber-800/50 dark:bg-amber-950/20">
-                    <p className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                  <div className="border-t border-slate-100 pt-3 dark:border-gray-800">
+                    <p className="mb-1 px-4 text-[10px] font-semibold uppercase text-slate-500 dark:text-gray-400">
                       Course Final Exam
                     </p>
                     <button
                       type="button"
                       onClick={() => onSelectFinalExam?.()}
-                      className={`w-full flex items-center gap-3 rounded-md transition-all text-left py-2.5 pr-6 ${
+                      aria-current={selectedLesson?.id === finalExamLesson.id ? 'step' : undefined}
+                      className={`flex w-full items-center gap-3 border-l-[3px] py-3 pl-3 pr-4 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
                         selectedLesson?.id === finalExamLesson.id
-                          ? 'bg-amber-100 dark:bg-amber-900/40 border border-amber-400 dark:border-amber-600'
+                          ? 'border-primary bg-blue-50/80 dark:bg-blue-950/40'
                           : finalExamPaymentLocked || !moduleLessonsComplete
-                            ? 'border border-amber-200/80 bg-white/70 opacity-80 dark:border-amber-900/40 dark:bg-gray-900/40'
-                            : 'border border-amber-200 bg-white hover:bg-amber-50 dark:border-amber-800/40 dark:bg-gray-900/50 dark:hover:bg-amber-950/30'
+                            ? 'border-transparent bg-white opacity-60 dark:bg-gray-900'
+                            : 'border-transparent bg-white hover:bg-slate-50 dark:bg-gray-900 dark:hover:bg-gray-800'
                       }`}
                     >
-                      <div className="shrink-0 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center">
-                        {finalExamPaymentLocked || !moduleLessonsComplete ? (
-                          <Lock className="w-4 h-4 sm:w-5 sm:h-5 text-amber-700/70 dark:text-amber-400/70" />
-                        ) : (
-                          <ClipboardCheck className="w-4 h-4 sm:w-5 sm:h-5 text-amber-700 dark:text-amber-400" />
-                        )}
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 dark:bg-gray-800">
+                        {getContentIcon(ContentType.EXAM)}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div
-                          className={`text-sm sm:text-base font-semibold ${
-                            selectedLesson?.id === finalExamLesson.id
-                              ? 'text-amber-950 dark:text-amber-100'
-                              : finalExamPaymentLocked || !moduleLessonsComplete
-                                ? 'text-amber-900/70 dark:text-amber-200/70'
-                                : 'text-amber-950 dark:text-amber-100'
-                          }`}
+                          className="break-words text-sm font-medium leading-snug text-slate-900 dark:text-gray-100"
                         >
                           {finalExamLesson.title}
                         </div>
-                        <div className="text-xs sm:text-sm text-amber-800/80 dark:text-amber-300/80">
+                        <div className="mt-1 text-xs leading-snug text-slate-500 dark:text-gray-400">
                           {finalExamPaymentLocked
                             ? hasPendingPayment
                               ? 'Locked — awaiting payment confirmation'
@@ -283,10 +278,12 @@ const ModuleList: React.FC<Props> = ({
                         </div>
                       </div>
                       <div className="shrink-0 self-center flex items-center justify-center">
-                        {finalExamLesson.completed ? (
+                        {finalExamPaymentLocked || !moduleLessonsComplete ? (
+                          <Lock className="h-4 w-4 text-slate-400" />
+                        ) : finalExamLesson.completed ? (
                           <CheckCircle2 className="w-5 h-5 sm:w-6 sm:h-6 text-green-500 dark:text-green-400" />
                         ) : (
-                          <Circle className="w-5 h-5 sm:w-6 sm:h-6 text-amber-300 dark:text-amber-700" />
+                          <Circle className="h-5 w-5 text-slate-300 dark:text-gray-600" />
                         )}
                       </div>
                     </button>
@@ -296,6 +293,8 @@ const ModuleList: React.FC<Props> = ({
                 {/* Course Completion Button — only show on last module */}
                 {modules[modules?.length - 1]?.id === module.id && (
                   <button
+                    type="button"
+                    aria-current={selectedLesson?.id === 'course-completion' || selectedLesson?.type === 'COURSE_COMPLETION' ? 'step' : undefined}
                     onClick={() => {
                       const canComplete =
                         courseEligible &&
@@ -309,14 +308,14 @@ const ModuleList: React.FC<Props> = ({
                         } as LessonItem);
                       }
                     }}
-                    className={`w-full flex items-center gap-3 transition-all text-left py-2 pr-8 sm:pr-6 ${
+                    className={`flex w-full items-center gap-3 border-l-[3px] py-3 pl-3 pr-4 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
                       selectedLesson?.id === 'course-completion' ||
                       selectedLesson?.type === 'COURSE_COMPLETION'
-                        ? 'bg-blue-50 dark:bg-blue-900/30 border-l-4 border-primary'
-                        : 'bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 border-l-4 border-transparent'
+                        ? 'border-primary bg-blue-50/80 dark:bg-blue-950/40'
+                        : 'border-transparent bg-white hover:bg-slate-50 dark:bg-gray-900 dark:hover:bg-gray-800'
                     }`}
                   >
-                    <div className="shrink-0 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 dark:bg-gray-800">
                       <Award
                         className={`w-5 h-5 ${
                           courseCompleted
@@ -330,7 +329,7 @@ const ModuleList: React.FC<Props> = ({
 
                     <div className="flex-1 min-w-0">
                       <div
-                        className={`text-sm sm:text-base font-medium ${
+                        className={`text-sm font-medium ${
                           courseCompleted
                             ? 'text-green-600 dark:text-green-400'
                             : courseEligible
@@ -340,7 +339,7 @@ const ModuleList: React.FC<Props> = ({
                       >
                         Complete Course
                       </div>
-                      <div className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
+                      <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                         {!courseEligible
                           ? 'Finish all lessons first'
                           : finalExamLesson && !finalExamLesson.completed
@@ -364,8 +363,9 @@ const ModuleList: React.FC<Props> = ({
                     </div>
                   </button>
                 )}
-              </div>
+              </motion.div>
             )}
+            </AnimatePresence>
           </div>
         );
       })}

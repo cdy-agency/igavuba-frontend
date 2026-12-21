@@ -87,6 +87,13 @@ function mapTransportError(error: { code?: string; message?: string }): string |
   return null;
 }
 
+export function getApiErrorResponseData(error: unknown): Record<string, unknown> | null {
+  if (isAxiosError(error) && error.response?.data && typeof error.response.data === 'object') {
+    return error.response.data as Record<string, unknown>;
+  }
+  return null;
+}
+
 export function getApiErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.') {
   if (error instanceof Error && error.name === 'ApiClientError') {
     return error.message;

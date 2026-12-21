@@ -23,6 +23,8 @@ export interface ListDepartmentsQuery {
   limit?: number;
   searchq?: string;
   institutionId?: string;
+  sortBy?: 'name' | 'institution' | 'lecturers' | 'courses' | 'created';
+  sortDirection?: 'asc' | 'desc';
 }
 
 export interface DepartmentMutationResponse<T = Department> {

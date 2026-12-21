@@ -317,20 +317,20 @@ html:has(.course-builder-layout-shell) body {
 
 @layer components {
   .brand-btn-primary {
-    @apply bg-primary text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover;
+    @apply !rounded bg-primary text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover;
   }
 
-  /* Square CTAs — matches `/courses` catalog cards (overrides shadcn rounded-md) */
+  /* Marketing CTAs — uniform `rounded` (overrides shadcn `rounded-md`) */
   .landing-btn {
-    @apply !rounded-none;
+    @apply !rounded;
   }
 
   .landing-btn-secondary {
-    @apply !rounded-none border border-border bg-background font-medium text-primary-deep shadow-sm transition-colors hover:bg-muted;
+    @apply !rounded border border-border bg-background font-medium text-primary-deep shadow-sm transition-colors hover:bg-muted;
   }
 
   .landing-btn-primary {
-    @apply !rounded-none w-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover;
+    @apply !rounded w-full bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover;
   }
 
   .catalog-hero-shell {
@@ -343,7 +343,7 @@ html:has(.course-builder-layout-shell) body {
   }
 
   .auth-input {
-    @apply h-11 rounded-xl border-panel-border bg-panel-input text-white placeholder:text-panel-muted focus:border-primary focus:ring-1 focus:ring-primary;
+    @apply !h-12 !rounded !border-panel-border !bg-panel-input text-sm !text-white placeholder:text-panel-muted focus:border-primary focus:ring-1 focus:ring-primary;
   }
 
   .auth-label {
@@ -351,7 +351,7 @@ html:has(.course-builder-layout-shell) body {
   }
 
   .auth-btn-primary {
-    @apply h-11 w-full rounded-xl border-0 bg-gradient-to-r from-primary to-primary-hover font-semibold text-primary-foreground shadow-lg transition-all duration-200 hover:from-primary-hover hover:to-primary-active hover:shadow-xl;
+    @apply !h-12 w-full !rounded border-0 bg-gradient-to-r from-primary to-primary-hover px-4 text-sm font-semibold text-primary-foreground shadow-lg transition-all duration-200 hover:from-primary-hover hover:to-primary-active hover:shadow-xl;
   }
 
   .auth-link {

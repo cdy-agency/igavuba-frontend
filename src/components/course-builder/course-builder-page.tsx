@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useIsMutating, useQueryClient } from '@tanstack/react-query';
+import { toast } from '@/lib/toast';
 import { useCourseDetail, usePublishCourse } from '@/hooks/use-courses';
 import {
   useApproveCourseReview,
@@ -14,6 +16,8 @@ import {
 import {
   useApproveCourseRevision,
   useCourseRevisionComments,
+  useCourseRevisionCompare,
+  useDiscardCourseRevision,
   useRequestCourseRevisionChanges,
   useResubmitCourseRevision,
   useSubmitCourseRevision,
@@ -21,6 +25,16 @@ import {
 import { RoleGuard } from '@/guards/role-guard';
 import { UserRole } from '@/types/enum';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { CourseBuilderProvider } from '@/components/course-builder/course-builder-context';
 import { CourseBuilderDeepLink } from '@/components/course-builder/course-builder-deep-link';
 import { CourseRevisionBootstrap } from '@/components/course-builder/course-revision-bootstrap';
@@ -43,6 +57,11 @@ import {
   isCourseOwnerEditable,
 } from '@/types/course-status';
 import { CourseRevisionStatus } from '@/types/course-revision';
+import {
+  buildInitialPublishCheckpoint,
+  buildRevisionWorkspaceCheckpoint,
+} from '@/lib/exam-draft-course-publication';
+import { useCourseExamDraftPublicationBarrier } from '@/hooks/use-course-exam-draft-publication-barrier';
 
 const BUILDER_ROLES = [UserRole.SUPER_ADMIN, UserRole.INSTITUTION_ADMIN, UserRole.LECTURER];
 
@@ -51,10 +70,14 @@ interface CourseBuilderShellProps {
 }
 
 function CourseBuilderShell({ slug }: CourseBuilderShellProps) {
+  const queryClient = useQueryClient();
+  const mutationCount = useIsMutating();
   const authReady = useAuthReady();
   const { role, user } = useDashboard();
   const [requestChangesOpen, setRequestChangesOpen] = useState(false);
   const [reviewChatOpen, setReviewChatOpen] = useState(false);
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  const [justPublishedNotice, setJustPublishedNotice] = useState(false);
   const [revisionBootstrapReady, setRevisionBootstrapReady] = useState(false);
   const handleRevisionBootstrapReady = useCallback(() => {
     setRevisionBootstrapReady(true);
@@ -70,6 +93,7 @@ function CourseBuilderShell({ slug }: CourseBuilderShellProps) {
   const resubmitRevisionMutation = useResubmitCourseRevision();
   const approveRevisionMutation = useApproveCourseRevision();
   const requestRevisionChangesMutation = useRequestCourseRevisionChanges();
+  const discardRevisionMutation = useDiscardCourseRevision();
 
   const isOwner = course ? course.ownerId === user?.id : false;
   const isInstitutionAdmin = role === UserRole.INSTITUTION_ADMIN;
@@ -141,6 +165,18 @@ function CourseBuilderShell({ slug }: CourseBuilderShellProps) {
     }
   }, [course?.id, feedbackContext?.autoOpenSheet]);
 
+  useEffect(() => {
+    if (!justPublishedNotice) return;
+    const timerId = window.setTimeout(() => setJustPublishedNotice(false), 12_000);
+    return () => window.clearTimeout(timerId);
+  }, [justPublishedNotice]);
+
+  useEffect(() => {
+    if (course?.hasUnpublishedChanges) {
+      setJustPublishedNotice(false);
+    }
+  }, [course?.hasUnpublishedChanges]);
+
   const readOnly = course
     ? !isCourseOwnerEditable(course.status, {
         isOwner,
@@ -164,7 +200,22 @@ function CourseBuilderShell({ slug }: CourseBuilderShellProps) {
     requireCourseApproval
       ? course?.status === CourseLifecycleStatus.APPROVED && (isOwner || isInstitutionAdmin)
       : canPublishDirectly;
+
+  const hasPendingBuilderSave =
+    builderSaveState?.status === 'pending' ||
+    builderSaveState?.status === 'saving' ||
+    builderSaveState?.status === 'offline';
+
+  const { runWithBarrier: runCourseActionWithExamDraftBarrier, examPublicationPrep } =
+    useCourseExamDraftPublicationBarrier({
+      course: course ?? null,
+      refetchCourse: async () => (await refetch()).data,
+      blockWhenBuilderSaving: true,
+      builderSavePending: hasPendingBuilderSave,
+    });
+
   const isActionPending =
+    examPublicationPrep ||
     publishMutation.isPending ||
     submitReviewMutation.isPending ||
     resubmitMutation.isPending ||
@@ -173,13 +224,70 @@ function CourseBuilderShell({ slug }: CourseBuilderShellProps) {
     submitRevisionMutation.isPending ||
     resubmitRevisionMutation.isPending ||
     approveRevisionMutation.isPending ||
-    requestRevisionChangesMutation.isPending;
+    requestRevisionChangesMutation.isPending ||
+    discardRevisionMutation.isPending;
+
+  const revisionTransitionPending = submitRevisionMutation.isPending ||
+    resubmitRevisionMutation.isPending || approveRevisionMutation.isPending ||
+    discardRevisionMutation.isPending;
+
+  const hasActiveDraftRevision = Boolean(
+    course?.hasUnpublishedChanges && course?.activeRevisionWorkspaceId,
+  );
+
+  const canDiscardRevision =
+    isOwner &&
+    hasActiveDraftRevision &&
+    (course?.revisionStatus === CourseRevisionStatus.DRAFT ||
+      course?.revisionStatus === CourseRevisionStatus.CHANGES_REQUESTED);
+
+  const { data: revisionCompare } = useCourseRevisionCompare(
+    course?.id ?? '',
+    Boolean(course?.id) && hasActiveDraftRevision && isOwner,
+  );
+
+  const pendingChangeSummary = useMemo(() => {
+    const comparison = revisionCompare?.comparison;
+    if (!comparison) return null;
+
+    const parts: string[] = [];
+    if (comparison.modulesAdded.length) {
+      parts.push(`${comparison.modulesAdded.length} module(s) added`);
+    }
+    if (comparison.modulesRemoved.length) {
+      parts.push(`${comparison.modulesRemoved.length} module(s) removed`);
+    }
+    if (comparison.modulesChanged.length) {
+      parts.push(`${comparison.modulesChanged.length} module(s) changed`);
+    }
+    if (comparison.lessonsChanged.length) {
+      parts.push(`${comparison.lessonsChanged.length} lesson change(s)`);
+    }
+    if (comparison.metadataChanged.length) {
+      parts.push('Course details changed');
+    }
+
+    return parts.length ? parts.join(' · ') : null;
+  }, [revisionCompare?.comparison]);
 
   const needsRevisionBootstrap =
     Boolean(course) &&
     course!.status === CourseLifecycleStatus.PUBLISHED &&
     isOwner &&
-    !readOnly;
+    !readOnly &&
+    hasActiveDraftRevision;
+
+  useEffect(() => {
+    if (
+      course &&
+      course.status === CourseLifecycleStatus.PUBLISHED &&
+      isOwner &&
+      !readOnly &&
+      !hasActiveDraftRevision
+    ) {
+      setRevisionBootstrapReady(true);
+    }
+  }, [course, isOwner, readOnly, hasActiveDraftRevision]);
 
   if (!authReady || isPending || (needsRevisionBootstrap && !revisionBootstrapReady)) {
     return (
@@ -189,6 +297,8 @@ function CourseBuilderShell({ slug }: CourseBuilderShellProps) {
           <CourseRevisionBootstrap
             courseId={course.id}
             courseStatus={course.status}
+            hasUnpublishedChanges={Boolean(course.hasUnpublishedChanges)}
+            activeRevisionWorkspaceId={course.activeRevisionWorkspaceId}
             isOwner={isOwner}
             readOnly={readOnly}
             onReady={handleRevisionBootstrapReady}
@@ -227,7 +337,7 @@ function CourseBuilderShell({ slug }: CourseBuilderShellProps) {
         canReviewAsAdmin={canReviewAsAdmin}
         canReviewRevisionAsAdmin={canReviewRevisionAsAdmin}
         canResubmit={canResubmit}
-        isActionPending={isActionPending}
+        isActionPending={isActionPending || Boolean(hasPendingBuilderSave) || mutationCount > 0}
         isSaving={builderSaveState?.isSaving}
         saveStatusMessage={builderSaveState?.message}
         showFeedbackButton={feedbackContext?.showFeedbackButton}
@@ -236,30 +346,118 @@ function CourseBuilderShell({ slug }: CourseBuilderShellProps) {
         feedbackBadgeTone={feedbackContext?.badgeTone}
         showResubmit={feedbackContext?.showResubmit}
         onSubmitForReview={() =>
-          submitReviewMutation.mutate(course.id, { onSuccess: () => refetch() })
+          void runCourseActionWithExamDraftBarrier(
+            'publish',
+            buildInitialPublishCheckpoint,
+            () => submitReviewMutation.mutate(course.id, { onSuccess: () => refetch() }),
+          )
         }
         onResubmit={() =>
-          resubmitMutation.mutate(course.id, { onSuccess: () => refetch() })
+          void runCourseActionWithExamDraftBarrier(
+            'publish',
+            buildInitialPublishCheckpoint,
+            () => resubmitMutation.mutate(course.id, { onSuccess: () => refetch() }),
+          )
         }
         onPublish={() =>
-          publishMutation.mutate(course.id, { onSuccess: () => refetch() })
+          void runCourseActionWithExamDraftBarrier('publish', buildInitialPublishCheckpoint, () =>
+            publishMutation.mutate(course.id, { onSuccess: () => refetch() }),
+          )
         }
         onApprove={() =>
-          approveMutation.mutate(course.id, { onSuccess: () => refetch() })
+          void runCourseActionWithExamDraftBarrier('publish', buildInitialPublishCheckpoint, () =>
+            approveMutation.mutate(course.id, { onSuccess: () => refetch() }),
+          )
         }
         onApproveRevision={() =>
-          approveRevisionMutation.mutate(course.id, { onSuccess: () => refetch() })
+          void runCourseActionWithExamDraftBarrier(
+            'publish',
+            buildRevisionWorkspaceCheckpoint,
+            () =>
+              approveRevisionMutation.mutate(course.id, {
+                onSuccess: async () => {
+                  setJustPublishedNotice(true);
+                  await refetch();
+                },
+              }),
+          )
         }
         onSubmitRevision={() =>
-          submitRevisionMutation.mutate(course.id, { onSuccess: () => refetch() })
+          void runCourseActionWithExamDraftBarrier(
+            'publish',
+            buildRevisionWorkspaceCheckpoint,
+            () =>
+              submitRevisionMutation.mutate(course.id, {
+                onSuccess: async (response) => {
+                  if (response.data?.hasUnpublishedChanges === false) {
+                    setJustPublishedNotice(true);
+                  }
+                  await refetch();
+                },
+              }),
+          )
         }
         onResubmitRevision={() =>
-          resubmitRevisionMutation.mutate(course.id, { onSuccess: () => refetch() })
+          void runCourseActionWithExamDraftBarrier(
+            'publish',
+            buildRevisionWorkspaceCheckpoint,
+            () =>
+              resubmitRevisionMutation.mutate(course.id, {
+                onSuccess: async (response) => {
+                  if (response.data?.hasUnpublishedChanges === false) {
+                    setJustPublishedNotice(true);
+                  }
+                  await refetch();
+                },
+              }),
+          )
         }
         onRequestChanges={() => setRequestChangesOpen(true)}
         onRequestRevisionChanges={() => setRequestChangesOpen(true)}
         onOpenReviewFeedback={() => setReviewChatOpen(true)}
+        canDiscardRevision={canDiscardRevision}
+        onDiscardRevision={() => setDiscardDialogOpen(true)}
       />
+
+      <AlertDialog open={discardDialogOpen} onOpenChange={setDiscardDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard draft changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes your staged edits. Learners will keep seeing the current
+              published version. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={discardRevisionMutation.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={discardRevisionMutation.isPending || Boolean(hasPendingBuilderSave) || mutationCount > 0}
+              onClick={(event) => {
+                event.preventDefault();
+                void runCourseActionWithExamDraftBarrier(
+                  'discard',
+                  buildRevisionWorkspaceCheckpoint,
+                  () =>
+                    discardRevisionMutation.mutate(course.id, {
+                      onSuccess: () => {
+                        setDiscardDialogOpen(false);
+                        refetch();
+                      },
+                    }),
+                );
+              }}
+            >
+              {discardRevisionMutation.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : null}
+              Discard draft
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {feedbackContext ? (
         <CourseReviewChatSheet
@@ -274,20 +472,60 @@ function CourseBuilderShell({ slug }: CourseBuilderShellProps) {
           ownerName={ownerName}
           revisionMode={shouldFetchRevisionComments}
           onResubmitted={() => refetch()}
+          onProtectedResubmit={() =>
+            runCourseActionWithExamDraftBarrier(
+              'publish',
+              shouldFetchRevisionComments
+                ? buildRevisionWorkspaceCheckpoint
+                : buildInitialPublishCheckpoint,
+              () => {
+                if (shouldFetchRevisionComments) {
+                  resubmitRevisionMutation.mutate(course.id, {
+                    onSuccess: () => {
+                      setReviewChatOpen(false);
+                      void refetch();
+                    },
+                  });
+                  return;
+                }
+                resubmitMutation.mutate(course.id, {
+                  onSuccess: () => {
+                    setReviewChatOpen(false);
+                    void refetch();
+                  },
+                });
+              },
+            )
+          }
         />
+      ) : null}
+
+      {justPublishedNotice && !course.hasUnpublishedChanges ? (
+        <div className="shrink-0 border-b border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-center text-sm text-emerald-950 md:px-6">
+          <span className="font-semibold">Published successfully.</span> Learners now see this
+          version. When you edit again, a new draft will start automatically.
+        </div>
       ) : null}
 
       {isOwner &&
       course.status === CourseLifecycleStatus.PUBLISHED &&
       !readOnly ? (
         <div className="shrink-0 border-b border-violet-500/20 bg-violet-500/5 px-4 py-2 text-center text-xs text-violet-900 md:px-6">
-          {course.hasUnpublishedChanges
-            ? requireCourseApproval
-              ? 'You are editing a draft. Click “Submit revision”, then an institution admin must approve before learners see it.'
-              : 'You are editing a draft. Learners still see the live course until you click “Publish revision”.'
-            : requireCourseApproval
-              ? 'Edits are saved as a draft. Click “Submit revision” when ready — an institution admin must approve before learners see changes.'
-              : 'Edits are saved as a draft. Click “Publish revision” when ready so learners can see your changes.'}
+          {course.hasUnpublishedChanges ? (
+            <>
+              <span className="font-semibold">Staged draft — learners still see the published version.</span>
+              {pendingChangeSummary ? (
+                <span className="mt-0.5 block text-violet-800/90">{pendingChangeSummary}</span>
+              ) : null}
+              <span className="mt-0.5 block">
+                {requireCourseApproval
+                  ? 'Submit the revision for institution approval when you are ready.'
+                  : 'Use “Publish revision” when you are ready to go live.'}
+              </span>
+            </>
+          ) : (
+            'You’re viewing the published course. Your next edit starts a new draft until you publish again.'
+          )}
         </div>
       ) : null}
 
@@ -315,7 +553,7 @@ function CourseBuilderShell({ slug }: CourseBuilderShellProps) {
             courseId={course.id}
             courseSlug={course.slug}
             courseStatus={course.status}
-            readOnly={readOnly}
+            readOnly={readOnly || revisionTransitionPending}
             onFinalExamChanged={() => refetch()}
           />
 
@@ -329,19 +567,28 @@ function CourseBuilderShell({ slug }: CourseBuilderShellProps) {
                   hasUnpublishedChanges={course.hasUnpublishedChanges}
                   revisionStatus={course.revisionStatus}
                   requireCourseApproval={requireCourseApproval}
-                  readOnly={readOnly}
+                  readOnly={readOnly || revisionTransitionPending}
                   canResubmit={canResubmit}
                   isSubmittingRevision={submitRevisionMutation.isPending || resubmitRevisionMutation.isPending}
                   onSubmitRevision={() =>
-                    submitRevisionMutation.mutate(course.id, { onSuccess: () => refetch() })
+                    void runCourseActionWithExamDraftBarrier(
+                      'publish',
+                      buildRevisionWorkspaceCheckpoint,
+                      () => submitRevisionMutation.mutate(course.id, { onSuccess: () => refetch() }),
+                    )
                   }
                   onResubmitRevision={() =>
-                    resubmitRevisionMutation.mutate(course.id, { onSuccess: () => refetch() })
+                    void runCourseActionWithExamDraftBarrier(
+                      'publish',
+                      buildRevisionWorkspaceCheckpoint,
+                      () =>
+                        resubmitRevisionMutation.mutate(course.id, { onSuccess: () => refetch() }),
+                    )
                   }
                   onFinalExamChanged={() => refetch()}
                 />
               ) : (
-                <ContentPanel moduleId={selectedModuleId} courseSlug={course.slug} readOnly={readOnly} />
+                <ContentPanel moduleId={selectedModuleId} courseSlug={course.slug} readOnly={readOnly || revisionTransitionPending} />
               )}
             </div>
             <LessonNavFooter courseId={course.id} />

@@ -32,7 +32,11 @@ export const LinkDialog = ({ onAddLink }: LinkDialogProps) => {
           <LinkIcon className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-80" onClick={(e) => e.stopPropagation()}>
+      <PopoverContent
+        data-editor-popover
+        className="w-80"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="space-y-3">
           <Label className="text-sm font-medium">Add Link</Label>
           <div className="flex gap-2">

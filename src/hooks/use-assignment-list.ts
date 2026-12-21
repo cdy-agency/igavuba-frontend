@@ -6,6 +6,7 @@ import { getModuleContents } from '@/api/content.api';
 import { getCourseModules } from '@/api/module.api';
 import { ContentType } from '@/types/content';
 import type { AssignmentListItem, AssignmentSubmissionType } from '@/types/assignment.types';
+import { getAssignmentSubmissionCounts } from '@/api/assignment.api';
 
 export const assignmentListQueryKeys = {
   all: ['assignment-list'] as const,
@@ -66,9 +67,19 @@ async function fetchAssignmentListItems(): Promise<AssignmentListItem[]> {
     }
   }
 
-  return items.sort(
+  const sorted = items.sort(
     (left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
   );
+
+  if (sorted.length > 0) {
+    const countsResponse = await getAssignmentSubmissionCounts(sorted.map((item) => item.id));
+    const counts = countsResponse.data?.counts ?? {};
+    for (const item of sorted) {
+      item.submissionsCount = counts[item.id] ?? 0;
+    }
+  }
+
+  return sorted;
 }
 
 export function useAssignmentList(enabled = true) {

@@ -25,6 +25,7 @@ export function useMyQuizAttempts(quizId: string, courseId?: string, enabled = t
     queryKey: quizAttemptQueryKeys.history(quizId, courseId),
     queryFn: () => getMyQuizAttempts(quizId, courseId),
     enabled: Boolean(quizId) && enabled,
+    retry: false,
     select: (response) => response.data,
   });
 }
@@ -59,7 +60,7 @@ export function useSubmitQuizAttempt(quizId: string, courseId?: string, courseSl
       const { data } = response;
 
       if (data.timeLimitExceeded) {
-        toast.error('Time limit exceeded');
+        toast.info('Time limit reached', 'Your saved answers were submitted.');
       } else if (data.passed) {
         toast.success('Quiz passed');
       }

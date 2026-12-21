@@ -2,23 +2,21 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, Eye, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { BookOpen, ChevronRight, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DeleteDialog } from '@/components/dialog/delete-dialog';
-import { CreateQuizModal } from '@/components/quiz/create-quiz-modal';
-import { QuizPreviewModal } from '@/components/quiz/quiz-preview-modal';
 import { useDeleteQuiz } from '@/hooks/use-quiz';
 import { useQuizList } from '@/hooks/use-quiz-list';
 import { useAuthReady } from '@/hooks/use-auth-ready';
 import type { QuizListItem } from '@/types/quiz';
 import { getApiErrorMessage } from '@/lib/auth';
 import { toast } from '@/lib/toast';
-import { cn } from '@/lib/utils';
-import {
-  DashboardActionGroup,
-  DashboardActionIconButton,
-} from '@/components/dashboard/dashboard-action-icon-button';
+import { DashboardSortHeader, DashboardTableSkeleton, DashboardTableSurface } from '@/components/dashboard/shared/modern-table';
+import { useDashboardTableSort } from '@/hooks/use-dashboard-table-sort';
+import { TableRowActions } from '@/components/dashboard/shared/table-row-actions';
+import { buildCourseBuilderContentPath } from '@/lib/course-builder-navigation';
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat(undefined, {
@@ -28,15 +26,23 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
+const QUIZ_SORT = {
+  title: (quiz: QuizListItem) => quiz.title,
+  module: (quiz: QuizListItem) => quiz.moduleTitle,
+  questions: (quiz: QuizListItem) => quiz.questionsCount,
+  passing: (quiz: QuizListItem) => quiz.passingScore,
+  attempts: (quiz: QuizListItem) => quiz.maxAttempts,
+  submissions: (quiz: QuizListItem) => quiz.submissionsCount,
+  created: (quiz: QuizListItem) => Date.parse(quiz.createdAt),
+};
+
 export function QuizManagementPage({ embedded = false }: { embedded?: boolean }) {
+  const router = useRouter();
   const authReady = useAuthReady();
   const { data: quizzes = [], isPending, refetch } = useQuizList(authReady);
   const deleteQuizMutation = useDeleteQuiz();
 
   const [search, setSearch] = useState('');
-  const [createOpen, setCreateOpen] = useState(false);
-  const [editQuizId, setEditQuizId] = useState<string | null>(null);
-  const [previewQuizId, setPreviewQuizId] = useState<string | null>(null);
   const [quizToDelete, setQuizToDelete] = useState<QuizListItem | null>(null);
 
   const filteredQuizzes = useMemo(() => {
@@ -49,6 +55,7 @@ export function QuizManagementPage({ embedded = false }: { embedded?: boolean })
         quiz.courseTitle?.toLowerCase().includes(query),
     );
   }, [quizzes, search]);
+  const { sortedRows, sort, toggleSort } = useDashboardTableSort(filteredQuizzes, QUIZ_SORT);
 
   return (
     <div className="space-y-4">
@@ -69,39 +76,30 @@ export function QuizManagementPage({ embedded = false }: { embedded?: boolean })
                 Create, edit, preview, and delete quizzes across your courses.
               </p>
             </div>
-            <Button size="sm" className="h-8 shrink-0 px-3 text-xs" onClick={() => setCreateOpen(true)}>
+            <Button asChild size="sm" className="h-8 shrink-0 px-3 text-xs"><Link href="/dashboard/courses">
               <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Create Quiz
-            </Button>
+              Add Quiz
+            </Link></Button>
           </div>
         </div>
-      ) : (
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
-            Create, edit, preview, and delete quizzes attached to your courses.
-          </p>
-          <Button size="sm" className="h-8 shrink-0 px-3 text-xs" onClick={() => setCreateOpen(true)}>
-            <Plus className="mr-1.5 h-3.5 w-3.5" />
-            Create Quiz
-          </Button>
-        </div>
-      )}
+      ) : null}
 
-      <div className="relative max-w-md">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="relative w-full sm:w-72">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search quizzes..."
-          className="pl-9"
+          className="h-9 bg-background pl-9 text-sm shadow-none"
         />
       </div>
+      {embedded ? <Button asChild size="sm" className="h-9"><Link href="/dashboard/courses"><Plus className="mr-1.5 h-4 w-4" />Add Quiz</Link></Button> : null}
+      </div>
 
-      <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+      <DashboardTableSurface>
         {isPending ? (
-          <div className="flex min-h-[240px] items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          </div>
+          <DashboardTableSkeleton headers={['Title', 'Module', 'Questions', 'Passing Score', 'Max Attempts', 'Submissions', 'Created', 'Actions']} />
         ) : filteredQuizzes.length === 0 ? (
           <div className="px-6 py-12 text-center text-sm text-muted-foreground">
             No quizzes found.
@@ -111,19 +109,30 @@ export function QuizManagementPage({ embedded = false }: { embedded?: boolean })
             <table className="min-w-full text-sm">
               <thead className="border-b bg-muted/30 text-left">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Title</th>
-                  <th className="px-4 py-3 font-medium">Module</th>
-                  <th className="px-4 py-3 font-medium">Questions</th>
-                  <th className="px-4 py-3 font-medium">Passing Score</th>
-                  <th className="px-4 py-3 font-medium">Max Attempts</th>
-                  <th className="px-4 py-3 font-medium">Created</th>
+                  <DashboardSortHeader label="Title" columnKey="title" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Module" columnKey="module" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Questions" columnKey="questions" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Passing Score" columnKey="passing" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Max Attempts" columnKey="attempts" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Submissions" columnKey="submissions" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Created" columnKey="created" sort={sort} onSort={toggleSort} />
                   <th className="px-4 py-3 font-medium text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredQuizzes.map((quiz: QuizListItem) => (
-                  <tr key={quiz.quizId} className="border-b last:border-b-0">
-                    <td className="px-4 py-3 font-medium">{quiz.title}</td>
+                {sortedRows.map((quiz: QuizListItem) => (
+                  <tr
+                    key={quiz.quizId}
+                    className={quiz.courseSlug ? 'cursor-pointer border-b last:border-b-0' : 'border-b last:border-b-0'}
+                    onClick={(event) => {
+                      if (!quiz.courseSlug || event.defaultPrevented || window.getSelection()?.toString()) return;
+                      if ((event.target as HTMLElement).closest('a, button, [data-row-actions]')) return;
+                      router.push(buildCourseBuilderContentPath({ courseSlug: quiz.courseSlug, contentId: quiz.contentId, moduleId: quiz.moduleId ?? undefined }));
+                    }}
+                  >
+                    <td className="px-4 py-3 font-medium">
+                      {quiz.courseSlug ? <Link className="hover:text-primary hover:underline" href={buildCourseBuilderContentPath({ courseSlug: quiz.courseSlug, contentId: quiz.contentId, moduleId: quiz.moduleId ?? undefined })}>{quiz.title}</Link> : <>{quiz.title}<span className="block text-xs font-normal text-muted-foreground">Not attached to a course</span></>}
+                    </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {quiz.moduleTitle ?? '—'}
                       {quiz.courseTitle ? (
@@ -133,27 +142,23 @@ export function QuizManagementPage({ embedded = false }: { embedded?: boolean })
                     <td className="px-4 py-3">{quiz.questionsCount}</td>
                     <td className="px-4 py-3">{quiz.passingScore}%</td>
                     <td className="px-4 py-3">{quiz.maxAttempts}</td>
+                    <td className="px-4 py-3 tabular-nums">
+                      <Link
+                        href={`/dashboard/quizzes/${quiz.quizId}/attempts`}
+                        className="font-medium hover:text-primary hover:underline"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {quiz.submissionsCount}
+                      </Link>
+                    </td>
                     <td className="px-4 py-3 text-muted-foreground">{formatDate(quiz.createdAt)}</td>
-                    <td className="px-4 py-3">
-                      <DashboardActionGroup className="justify-end">
-                        <DashboardActionIconButton
-                          label="Edit"
-                          icon={Pencil}
-                          variant="primary"
-                          onClick={() => setEditQuizId(quiz.quizId)}
-                        />
-                        <DashboardActionIconButton
-                          label="Preview"
-                          icon={Eye}
-                          onClick={() => setPreviewQuizId(quiz.quizId)}
-                        />
-                        <DashboardActionIconButton
-                          label="Delete"
-                          icon={Trash2}
-                          variant="destructive"
-                          onClick={() => setQuizToDelete(quiz)}
-                        />
-                      </DashboardActionGroup>
+                    <td className="px-4 py-3" data-row-actions>
+                      <TableRowActions
+                        editHref={quiz.courseSlug ? buildCourseBuilderContentPath({ courseSlug: quiz.courseSlug, contentId: quiz.contentId, moduleId: quiz.moduleId ?? undefined }) : null}
+                        submissionsHref={`/dashboard/quizzes/${quiz.quizId}/attempts`}
+                        onDelete={() => setQuizToDelete(quiz)}
+                        secondary={quiz.courseSlug ? [{ label: 'View course', href: `/dashboard/courses/${quiz.courseSlug}`, icon: BookOpen }] : []}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -161,35 +166,7 @@ export function QuizManagementPage({ embedded = false }: { embedded?: boolean })
             </table>
           </div>
         )}
-      </div>
-
-      <CreateQuizModal
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        onSuccess={() => {
-          void refetch();
-        }}
-      />
-
-      <CreateQuizModal
-        open={Boolean(editQuizId)}
-        onOpenChange={(open) => {
-          if (!open) setEditQuizId(null);
-        }}
-        quizId={editQuizId}
-        moduleId={quizzes.find((quiz: QuizListItem) => quiz.quizId === editQuizId)?.moduleId}
-        onSuccess={() => {
-          void refetch();
-        }}
-      />
-
-      <QuizPreviewModal
-        open={Boolean(previewQuizId)}
-        onOpenChange={(open) => {
-          if (!open) setPreviewQuizId(null);
-        }}
-        quizId={previewQuizId}
-      />
+      </DashboardTableSurface>
 
       <DeleteDialog
         isOpen={Boolean(quizToDelete)}

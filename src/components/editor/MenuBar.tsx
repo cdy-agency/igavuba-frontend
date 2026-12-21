@@ -1,7 +1,16 @@
 'use client';
 
 import type { Editor } from '@tiptap/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
+import { useEditorState } from '@tiptap/react';
+import { MoreToolbarMenu } from '@/components/editor/MoreToolbarMenu';
+import {
+  ToolbarDivider,
+  ToolbarGroup,
+  ToolbarIconButton,
+  ToolbarWrap,
+} from '@/components/editor/toolbar-primitives';
+import { FileCode } from 'lucide-react';
 import { TextColorPicker, BackgroundColorPicker } from './ColorPicker';
 import { LinkDialog } from './LinkDialog';
 import { ImageUpload } from './ImageUpload';
@@ -47,9 +56,15 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-interface MenuBarProps {
+export type MenuBarVariant = 'full' | 'basic' | 'minimal';
+
+export interface MenuBarProps {
   editor: Editor | null;
   onUploadError?: (error: string) => void;
+  /** full = lessons; basic = descriptions; minimal = quiz essays / compact fields */
+  variant?: MenuBarVariant;
+  /** minimal toolbar: show image & video controls */
+  allowInserts?: boolean;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -874,35 +889,13 @@ function TableMenu({ editor }: { editor: Editor }) {
 }
 
 // ─── MenuBar ─────────────────────────────────────────────────────────────────
-// KEY FIX: toolbar is now a single scrollable row using overflow-x-auto.
-// We no longer use flex-wrap so items never spill to a second line.
 
-export const MenuBar = ({ editor, onUploadError }: MenuBarProps) => {
-  const barRef = useRef<HTMLDivElement | null>(null);
-  const [isFixed, setIsFixed] = useState(false);
-  const [barHeight, setBarHeight] = useState(0);
-  const barInitialTop = useRef<number | null>(null);
-
-  useEffect(() => {
-    const resetTop = () => {
-      barInitialTop.current = null;
-    };
-    const handleScroll = () => {
-      if (!barRef.current) return;
-      if (barInitialTop.current === null) {
-        barInitialTop.current = barRef.current.getBoundingClientRect().top + window.scrollY;
-      }
-      setBarHeight(barRef.current.offsetHeight);
-      setIsFixed(window.scrollY >= (barInitialTop.current ?? 0));
-    };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', resetTop);
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-      window.removeEventListener('resize', resetTop);
-    };
-  }, []);
-
+export const MenuBar = ({
+  editor,
+  onUploadError,
+  variant = 'full',
+  allowInserts = true,
+}: MenuBarProps) => {
   const setTextColor = useCallback(
     (color: string) => editor?.chain().focus().setColor(color).run(),
     [editor],
@@ -938,175 +931,211 @@ export const MenuBar = ({ editor, onUploadError }: MenuBarProps) => {
     [editor],
   );
 
+  const historyState = useEditorState({
+    editor,
+    selector: ({ editor: active }) => {
+      if (!active) return { canUndo: false, canRedo: false };
+      return {
+        canUndo: active.can().undo(),
+        canRedo: active.can().redo(),
+      };
+    },
+  });
+  const canUndo = historyState?.canUndo ?? false;
+  const canRedo = historyState?.canRedo ?? false;
+
   if (!editor) return null;
 
-  return (
-    <>
-      {isFixed && <div style={{ height: barHeight }} aria-hidden />}
+  const showMediaInBar = variant === 'full' && allowInserts;
+  const showMediaInMore = variant === 'basic' && allowInserts;
 
-      <div
-        ref={barRef}
-        role="toolbar"
-        aria-label="Text editor toolbar"
-        className={[
-          // Two explicit rows stacked vertically
-          'w-full flex flex-col gap-0 px-2 py-1',
-          'border-b border-border',
-          'bg-background dark:bg-background',
-          'text-foreground dark:text-foreground select-none transition-shadow duration-150',
-          isFixed
-            ? 'fixed top-0 left-0 right-0 z-999 shadow-md bg-background/95 dark:bg-background/95 backdrop-blur'
-            : 'relative z-10',
-        ].join(' ')}
+  const toolbarShell = (children: ReactNode) => (
+    <div
+      role="toolbar"
+      aria-label="Text editor toolbar"
+      className="relative z-10 w-full select-none border-b border-border bg-background/95 text-foreground backdrop-blur supports-[backdrop-filter]:bg-background/90"
+    >
+      {children}
+    </div>
+  );
+
+  const historyGroup = (
+    <ToolbarGroup>
+      <ToolbarIconButton
+        title="Undo (Ctrl+Z)"
+        disabled={!canUndo}
+        onClick={() => editor.chain().focus().undo().run()}
       >
-        {/* ════════════ ROW 1 ════════════ */}
-        <div className="flex items-center gap-0.5 w-full flex-wrap">
-          {/* ── History ── */}
-          <TBtn
-            title="Undo (Ctrl+Z)"
-            disabled={!editor.can().undo()}
-            onClick={() => editor.chain().focus().undo().run()}
-          >
-            <Undo className="w-3.5 h-3.5" />
-          </TBtn>
-          <TBtn
-            title="Redo (Ctrl+Y)"
-            disabled={!editor.can().redo()}
-            onClick={() => editor.chain().focus().redo().run()}
-          >
-            <Redo className="w-3.5 h-3.5" />
-          </TBtn>
-          <TBtn
-            title="Clear formatting"
-            onClick={() => editor.chain().focus().clearNodes().unsetAllMarks().run()}
-          >
-            <RemoveFormatting className="w-3.5 h-3.5" />
-          </TBtn>
+        <Undo className="h-3.5 w-3.5" />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        title="Redo (Ctrl+Y)"
+        disabled={!canRedo}
+        onClick={() => editor.chain().focus().redo().run()}
+      >
+        <Redo className="h-3.5 w-3.5" />
+      </ToolbarIconButton>
+    </ToolbarGroup>
+  );
 
-          <Divider />
+  const typographyGroup = (
+    <ToolbarGroup>
+      <HeadingPicker editor={editor} />
+      <FontFamilyPicker editor={editor} />
+      <FontSizeControl editor={editor} />
+    </ToolbarGroup>
+  );
 
-          {/* ── Text style ── */}
-          <HeadingPicker editor={editor} />
+  const marksGroup = (
+    <ToolbarGroup>
+      <ToolbarIconButton
+        title="Bold (Ctrl+B)"
+        active={editor.isActive('bold')}
+        onClick={() => editor.chain().focus().toggleBold().run()}
+      >
+        <Bold className="h-3.5 w-3.5" />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        title="Italic (Ctrl+I)"
+        active={editor.isActive('italic')}
+        onClick={() => editor.chain().focus().toggleItalic().run()}
+      >
+        <Italic className="h-3.5 w-3.5" />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        title="Underline (Ctrl+U)"
+        active={editor.isActive('underline')}
+        onClick={() => editor.chain().focus().toggleUnderline().run()}
+      >
+        <UnderlineIcon className="h-3.5 w-3.5" />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        title="Strikethrough"
+        active={editor.isActive('strike')}
+        onClick={() => editor.chain().focus().toggleStrike().run()}
+      >
+        <Strikethrough className="h-3.5 w-3.5" />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        title="Inline code"
+        active={editor.isActive('code')}
+        onClick={() => editor.chain().focus().toggleCode().run()}
+      >
+        <Code className="h-3.5 w-3.5" />
+      </ToolbarIconButton>
+      <TextColorPicker onColorSelect={setTextColor} />
+      <BackgroundColorPicker onColorSelect={setBackgroundColor} />
+      <ToolbarIconButton
+        title="Highlight"
+        active={editor.isActive('highlight')}
+        onClick={() => editor.chain().focus().toggleHighlight().run()}
+      >
+        <Highlighter className="h-3.5 w-3.5" />
+      </ToolbarIconButton>
+    </ToolbarGroup>
+  );
 
-          <Divider />
+  const listsGroup = (
+    <ToolbarGroup>
+      <AlignmentPicker editor={editor} />
+      <TaskListBtn editor={editor} />
+      <BulletListBtn editor={editor} />
+      <OrderedListBtn editor={editor} />
+      <ToolbarIconButton
+        title="Decrease indent"
+        onClick={() => editor.chain().focus().liftListItem('listItem').run()}
+      >
+        <Outdent className="h-3.5 w-3.5" />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        title="Increase indent"
+        onClick={() => editor.chain().focus().sinkListItem('listItem').run()}
+      >
+        <Indent className="h-3.5 w-3.5" />
+      </ToolbarIconButton>
+    </ToolbarGroup>
+  );
 
-          {/* ── Font family ── */}
-          <FontFamilyPicker editor={editor} />
-
-          <Divider />
-
-          {/* ── Font size ── */}
-          <FontSizeControl editor={editor} />
-
-          <Divider />
-
-          {/* ── Inline marks ── */}
-          <TBtn
-            title="Bold (Ctrl+B)"
-            active={editor.isActive('bold')}
-            onClick={() => editor.chain().focus().toggleBold().run()}
-          >
-            <Bold className="w-3.5 h-3.5" />
-          </TBtn>
-          <TBtn
-            title="Italic (Ctrl+I)"
-            active={editor.isActive('italic')}
-            onClick={() => editor.chain().focus().toggleItalic().run()}
-          >
-            <Italic className="w-3.5 h-3.5" />
-          </TBtn>
-          <TBtn
-            title="Underline (Ctrl+U)"
-            active={editor.isActive('underline')}
-            onClick={() => editor.chain().focus().toggleUnderline().run()}
-          >
-            <UnderlineIcon className="w-3.5 h-3.5" />
-          </TBtn>
-          <TBtn
-            title="Strikethrough"
-            active={editor.isActive('strike')}
-            onClick={() => editor.chain().focus().toggleStrike().run()}
-          >
-            <Strikethrough className="w-3.5 h-3.5" />
-          </TBtn>
-          <TBtn
-            title="Inline code"
-            active={editor.isActive('code')}
-            onClick={() => editor.chain().focus().toggleCode().run()}
-          >
-            <Code className="w-3.5 h-3.5" />
-          </TBtn>
-
-          {/* Colors */}
-          <TextColorPicker onColorSelect={setTextColor} />
-          <BackgroundColorPicker onColorSelect={setBackgroundColor} />
-          <TBtn
-            title="Highlight"
-            active={editor.isActive('highlight')}
-            onClick={() => editor.chain().focus().toggleHighlight().run()}
-          >
-            <Highlighter className="w-3.5 h-3.5" />
-          </TBtn>
-
-          <Divider />
-
-          {/* ── Insert ── */}
+  if (variant === 'minimal') {
+    return toolbarShell(
+      <ToolbarWrap>
+        {historyGroup}
+        <ToolbarDivider />
+        {typographyGroup}
+        <ToolbarDivider />
+        {marksGroup}
+        <ToolbarDivider />
+        <ToolbarGroup>
           <LinkDialog onAddLink={addLink} />
-          <ImageUpload onAddImage={addImage} onUploadError={onUploadError} />
-          <VideoUpload onAddVideo={addVideo} onUploadError={onUploadError} />
-          <TableMenu editor={editor} />
-        </div>
-
-        {/* ════════════ ROW 2 ════════════ */}
-        <div className="flex items-center gap-0.5 w-full border-t border-border/40 pt-0.5">
-          {/* ── Alignment ── */}
-          <AlignmentPicker editor={editor} />
-
-          {/* ── Line spacing ── */}
-          <LineSpacingButton editor={editor} />
-
-          <Divider />
-
-          {/* ── Lists ── */}
-          <TaskListBtn editor={editor} />
           <BulletListBtn editor={editor} />
           <OrderedListBtn editor={editor} />
-
-          <Divider />
-
-          {/* ── Indent ── */}
-          <TBtn
-            title="Decrease indent"
-            onClick={() => editor.chain().focus().liftListItem('listItem').run()}
-          >
-            <Outdent className="w-3.5 h-3.5" />
-          </TBtn>
-          <TBtn
-            title="Increase indent"
-            onClick={() => editor.chain().focus().sinkListItem('listItem').run()}
-          >
-            <Indent className="w-3.5 h-3.5" />
-          </TBtn>
-
-          <Divider />
-
-          {/* ── Block ── */}
-          <TBtn
+          <AlignmentPicker editor={editor} />
+        </ToolbarGroup>
+        <ToolbarDivider />
+        <ToolbarGroup>
+          <ToolbarIconButton
             title="Blockquote"
             active={editor.isActive('blockquote')}
             onClick={() => editor.chain().focus().toggleBlockquote().run()}
           >
-            <Quote className="w-3.5 h-3.5" />
-          </TBtn>
-          <TBtn
-            title="Horizontal rule"
+            <Quote className="h-3.5 w-3.5" />
+          </ToolbarIconButton>
+          <ToolbarIconButton
+            title="Code block"
+            active={editor.isActive('codeBlock')}
+            onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+          >
+            <FileCode className="h-3.5 w-3.5" />
+          </ToolbarIconButton>
+          <ToolbarIconButton
+            title="Horizontal divider"
             onClick={() => editor.chain().focus().setHorizontalRule().run()}
           >
-            <Minus className="w-3.5 h-3.5" />
-          </TBtn>
-        </div>
-      </div>
-    </>
+            <Minus className="h-3.5 w-3.5" />
+          </ToolbarIconButton>
+          <TableMenu editor={editor} />
+          {allowInserts ? (
+            <>
+              <ImageUpload onAddImage={addImage} onUploadError={onUploadError} />
+              <VideoUpload onAddVideo={addVideo} onUploadError={onUploadError} />
+            </>
+          ) : null}
+        </ToolbarGroup>
+      </ToolbarWrap>,
+    );
+  }
+
+  return toolbarShell(
+    <ToolbarWrap>
+      {historyGroup}
+      <ToolbarDivider />
+      {typographyGroup}
+      <ToolbarDivider />
+      {marksGroup}
+      <ToolbarDivider />
+      <ToolbarGroup>
+        <LinkDialog onAddLink={addLink} />
+        {showMediaInBar ? (
+          <>
+            <ImageUpload onAddImage={addImage} onUploadError={onUploadError} />
+            <VideoUpload onAddVideo={addVideo} onUploadError={onUploadError} />
+          </>
+        ) : null}
+      </ToolbarGroup>
+      <ToolbarDivider />
+      {listsGroup}
+      <MoreToolbarMenu
+        editor={editor}
+        showMediaUploads={showMediaInMore}
+        onUploadError={onUploadError}
+        ImageUpload={ImageUpload}
+        VideoUpload={VideoUpload}
+        TableMenu={TableMenu}
+        LineSpacingButton={LineSpacingButton}
+        onAddImage={addImage}
+        onAddVideo={addVideo}
+      />
+    </ToolbarWrap>,
   );
 };
 

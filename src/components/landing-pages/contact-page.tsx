@@ -142,7 +142,7 @@ export function ContactPage() {
                       rel="noreferrer"
                       aria-label={social.name}
                       className={cn(
-                        'flex h-10 w-10 items-center justify-center rounded-none',
+                        'flex h-10 w-10 items-center justify-center rounded',
                         'bg-primary-subtle text-primary transition-colors hover:bg-primary hover:text-primary-foreground',
                       )}
                     >

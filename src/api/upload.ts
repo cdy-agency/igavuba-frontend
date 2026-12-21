@@ -46,6 +46,23 @@ function extractUploadedUrl(payload: unknown): string | undefined {
  * Upload a single file to POST /assets/upload.
  * Backend expects multipart field name: "files".
  */
+export async function uploadFileAsset(file: File): Promise<UploadedAsset> {
+  const formData = new FormData();
+  formData.append('files', file);
+
+  const response = await apiClient.post<UploadedAsset[] | { data: UploadedAsset[] }>(
+    '/assets/upload',
+    formData,
+  );
+
+  const payload = response.data;
+  const asset = Array.isArray(payload) ? payload[0] : payload.data?.[0];
+  if (!asset?.url || !asset.id) {
+    throw new Error('No asset returned from upload');
+  }
+  return asset;
+}
+
 export async function uploadFile(file: File): Promise<string> {
   const formData = new FormData();
   formData.append('files', file);

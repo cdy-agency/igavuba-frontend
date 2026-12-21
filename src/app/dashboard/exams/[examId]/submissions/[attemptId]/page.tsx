@@ -1,21 +1,18 @@
 'use client';
 
-import { useParams } from 'next/navigation';
-import { RoleGuard } from '@/guards/role-guard';
-import { UserRole } from '@/types/enum';
-import { ExamSubmissionReview } from '@/components/dashboard/exams/exam-submission-review';
+import { useEffect } from 'react';
+import { useParams, useRouter } from 'next/navigation';
 
-const EXAM_MANAGER_ROLES = [
-  UserRole.INSTITUTION_ADMIN,
-  UserRole.LECTURER,
-];
-
-export default function ExamSubmissionReviewPage() {
+/** Deep links open the split submissions workspace with the attempt selected. */
+export default function ExamSubmissionDeepLinkPage() {
   const params = useParams<{ examId: string; attemptId: string }>();
+  const router = useRouter();
 
-  return (
-    <RoleGuard allowedRoles={EXAM_MANAGER_ROLES}>
-      <ExamSubmissionReview examId={params.examId} attemptId={params.attemptId} />
-    </RoleGuard>
-  );
+  useEffect(() => {
+    router.replace(
+      `/dashboard/exams/${params.examId}/submissions?attempt=${encodeURIComponent(params.attemptId)}`,
+    );
+  }, [params.attemptId, params.examId, router]);
+
+  return null;
 }

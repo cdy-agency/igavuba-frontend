@@ -23,8 +23,8 @@ export function AuthShell({ children, heroLine1, heroLine2 }: AuthShellProps) {
         </div>
       </div>
 
-      <div className="relative flex w-full items-center justify-center bg-panel px-6 py-10 sm:px-8 lg:w-1/2">
-        <div className="relative z-10 w-full max-w-md">{children}</div>
+      <div className="relative flex w-full items-center justify-center bg-panel px-6 py-12 sm:px-10 lg:w-1/2 lg:px-14">
+        <div className="relative z-10 w-full max-w-lg">{children}</div>
       </div>
     </div>
   );
@@ -40,10 +40,12 @@ export function AuthFormHeader({
   description?: string;
 }) {
   return (
-    <div className="mb-8 space-y-2">
+    <div className="mb-10 space-y-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-link">{eyebrow}</p>
-      <h2 className="text-3xl font-bold tracking-tight text-white">{title}</h2>
-      {description ? <p className="text-sm leading-relaxed text-panel-muted">{description}</p> : null}
+      <h2 className="text-3xl font-bold tracking-tight text-white sm:text-[2rem]">{title}</h2>
+      {description ? (
+        <p className="max-w-md text-base leading-relaxed text-panel-muted">{description}</p>
+      ) : null}
     </div>
   );
 }
@@ -55,4 +57,4 @@ export function AuthFieldIcon({ icon: Icon }: { icon: LucideIcon }) {
 }
 
 export const authInputClassName =
-  'h-11 rounded-xl border-panel-border bg-panel-input pl-10 text-white shadow-sm placeholder:text-panel-muted focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary';
+  'auth-input !h-12 !bg-panel-input !border-panel-border pl-10 pr-4 text-sm focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20';

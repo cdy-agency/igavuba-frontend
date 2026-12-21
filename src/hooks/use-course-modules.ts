@@ -17,6 +17,7 @@ import type {
 import { courseQueryKeys } from '@/hooks/use-courses';
 import { getApiErrorMessage } from '@/lib/auth';
 import { toast } from '@/lib/toast';
+import { refreshBuilderRevision } from '@/lib/refresh-builder-revision';
 
 export const moduleQueryKeys = {
   list: (courseId: string) => ['course-modules', courseId] as const,
@@ -58,6 +59,7 @@ export function useUpdateModule(courseId: string) {
     mutationFn: ({ moduleId, payload }: { moduleId: string; payload: UpdateModulePayload }) =>
       updateModule(moduleId, payload),
     onSuccess: () => {
+      refreshBuilderRevision(queryClient);
       queryClient.invalidateQueries({ queryKey: moduleQueryKeys.list(courseId) });
     },
     onError: (error) => {
@@ -73,6 +75,7 @@ export function useDeleteModule(courseId: string) {
     mutationFn: (moduleId: string) => deleteModule(moduleId),
     onSuccess: (response) => {
       toast.success(response.message || 'Module deleted successfully.');
+      refreshBuilderRevision(queryClient);
       queryClient.invalidateQueries({ queryKey: moduleQueryKeys.list(courseId) });
     },
     onError: (error) => {
@@ -88,6 +91,7 @@ export function useReorderModules(courseId: string) {
     mutationFn: (payload: ReorderModulesPayload) => reorderModules(courseId, payload),
     onSuccess: (response) => {
       toast.success(response.message || 'Modules reordered successfully.');
+      refreshBuilderRevision(queryClient);
       queryClient.invalidateQueries({ queryKey: moduleQueryKeys.list(courseId) });
     },
     onError: (error) => {

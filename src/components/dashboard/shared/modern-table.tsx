@@ -1,9 +1,11 @@
 'use client';
 
 import type { LucideIcon } from 'lucide-react';
-import { Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronsUpDown, Search } from 'lucide-react';
+import type { DashboardSortState } from '@/lib/dashboard-table-sort';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select,
   SelectContent,
@@ -12,6 +14,87 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+
+/** Shared compact surface for semantic tables in dashboard list views. */
+export function DashboardTableSurface({ children, className }: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn(
+      'min-w-0 overflow-hidden',
+      '[&_table]:w-full [&_table]:border-collapse [&_table]:text-sm',
+      '[&_thead]:border-0 [&_thead]:bg-slate-100 dark:[&_thead]:bg-slate-800',
+      '[&_th]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2.5 [&_th]:text-[11px] [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-normal [&_th]:text-muted-foreground',
+      '[&_tbody_tr]:border-b [&_tbody_tr]:border-border/70 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-blue-50/70 dark:[&_tbody_tr:hover]:bg-slate-800/70',
+      '[&_td]:px-3 [&_td]:py-3 [&_td]:align-middle',
+      className,
+    )}>
+      {children}
+    </div>
+  );
+}
+
+export function DashboardSortHeader<Key extends string>({ label, columnKey, sort, onSort }: {
+  label: string;
+  columnKey: Key;
+  sort: DashboardSortState<Key>;
+  onSort: (key: Key) => void;
+}) {
+  const active = sort?.key === columnKey;
+  const Icon = active ? (sort.direction === 'asc' ? ArrowUp : ArrowDown) : ChevronsUpDown;
+  return (
+    <th scope="col" aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" onClick={() => onSort(columnKey)} className="inline-flex items-center gap-1.5 rounded text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        {label}<Icon className={cn('h-3 w-3 shrink-0', active ? 'text-primary' : 'text-muted-foreground/70')} aria-hidden />
+      </button>
+    </th>
+  );
+}
+
+export function DashboardTableSkeleton({
+  headers,
+  rows = 7,
+}: {
+  headers: string[];
+  rows?: number;
+}) {
+  return (
+    <div className="overflow-x-auto" role="status" aria-label="Loading table">
+      <table className="min-w-full text-left" aria-hidden="true">
+        <thead><tr>{headers.map((header, index) => <th key={`${header}-${index}`}>{header}</th>)}</tr></thead>
+        <tbody>
+          {Array.from({ length: rows }, (_, row) => (
+            <tr key={row}>
+              {headers.map((header, column) => (
+                <td key={`${header}-${column}`}>
+                  <Skeleton className={cn('h-3.5 max-w-full', column === 0 ? 'w-32' : column === headers.length - 1 ? 'w-8' : 'w-20')} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <span className="sr-only">Loading table</span>
+    </div>
+  );
+}
+
+export function DashboardStatus({ label, tone = 'neutral' }: {
+  label: string;
+  tone?: 'success' | 'info' | 'warning' | 'danger' | 'neutral';
+}) {
+  const dots = { success: 'bg-emerald-500', info: 'bg-blue-500', warning: 'bg-amber-500', danger: 'bg-rose-500', neutral: 'bg-slate-400' };
+  return <span className="inline-flex items-center gap-2 whitespace-nowrap text-xs font-medium text-foreground"><span aria-hidden="true" className={cn('h-2 w-2 rounded-full', dots[tone])} />{label}</span>;
+}
+
+export function DashboardLearnerType({ internal }: { internal: boolean }) {
+  return (
+    <span className="whitespace-nowrap text-sm font-medium text-foreground">
+      {internal ? 'Internal' : 'Public'}
+    </span>
+  );
+}
 
 export function getPersonInitials(name: string | null | undefined, email: string) {
   if (name?.trim()) {
@@ -54,6 +137,7 @@ export function ModernTableToolbar({
   onClearFilters,
   sort,
   actions,
+  className,
 }: {
   searchValue?: string;
   onSearchChange?: (value: string) => void;
@@ -63,12 +147,13 @@ export function ModernTableToolbar({
   onClearFilters?: () => void;
   sort?: React.ReactNode;
   actions?: React.ReactNode;
+  className?: string;
 }) {
   const hasSearch = onSearchChange !== undefined && searchValue !== undefined;
   const hasMeta = (filterCount > 0 && onClearFilters) || sort || actions;
 
   return (
-    <div className="border-b border-border/70 px-4 py-3">
+    <div className={cn('border-b border-border/70 px-4 py-3', className)}>
       <div className="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {hasSearch ? (
@@ -83,7 +168,7 @@ export function ModernTableToolbar({
             </div>
           ) : null}
           {filters ? (
-            <div className="flex shrink-0 items-center gap-2">{filters}</div>
+            <div className="flex max-w-full flex-wrap items-center gap-2">{filters}</div>
           ) : null}
         </div>
 
@@ -196,34 +281,15 @@ export function ModernPersonCell({
 
 type StatusTone = 'success' | 'warning' | 'info' | 'danger' | 'neutral';
 
-const STATUS_TONE_CLASS: Record<StatusTone, string> = {
-  success: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  warning: 'border-amber-200 bg-amber-50 text-amber-800',
-  info: 'border-sky-200 bg-sky-50 text-sky-800',
-  danger: 'border-red-200 bg-red-50 text-red-700',
-  neutral: 'border-border bg-muted/50 text-muted-foreground',
-};
-
 export function ModernStatusBadge({
   label,
   tone = 'neutral',
-  icon: Icon,
 }: {
   label: string;
   tone?: StatusTone;
   icon?: LucideIcon;
 }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium',
-        STATUS_TONE_CLASS[tone],
-      )}
-    >
-      {Icon ? <Icon className="h-3 w-3 shrink-0" /> : null}
-      {label}
-    </span>
-  );
+  return <DashboardStatus label={label} tone={tone} />;
 }
 
 export function ModernProgressCell({

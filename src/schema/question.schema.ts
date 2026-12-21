@@ -23,10 +23,21 @@ export const draftQuestionSchema = z
     instructions: optionalText,
     explanation: optionalText,
     points: z.coerce.number().int().min(1, 'Points must be at least 1'),
+    allowPartialCredit: z.boolean().optional(),
+    config: z.record(z.unknown()).optional(),
     options: z.array(questionOptionSchema),
   })
   .superRefine((question, ctx) => {
-    if (question.type === QuestionType.ESSAY) {
+    if (question.type === QuestionType.ESSAY || question.type === QuestionType.FILE_UPLOAD) {
+      return;
+    }
+
+    if (
+      question.type === QuestionType.MATCHING ||
+      question.type === QuestionType.FILL_BLANKS ||
+      question.type === QuestionType.SHORT_TEXT ||
+      question.type === QuestionType.NUMERIC
+    ) {
       return;
     }
 

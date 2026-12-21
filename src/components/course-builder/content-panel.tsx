@@ -76,6 +76,20 @@ function isValidUrl(value: string): boolean {
   }
 }
 
+function hasLessonChanges(
+  payload: Record<string, unknown>,
+  current: Record<string, unknown>,
+): boolean {
+  return Object.entries(payload).some(([key, value]) => {
+    if (value === undefined) return false;
+    const previous = current[key];
+    if (key === 'title' || key === 'description') {
+      return String(value ?? '').trim() !== String(previous ?? '').trim();
+    }
+    return value !== previous;
+  });
+}
+
 function LessonCreateForm({
   moduleId,
   type,
@@ -279,6 +293,14 @@ function TextLessonEditor({
     isPublished?: boolean;
   }) => {
     if (readOnly) return;
+    if (!hasLessonChanges(payload, {
+      title: item.content.title,
+      description: item.content.description,
+      body: item.content.textContent?.body ?? '<p></p>',
+      isPublished: item.content.isPublished,
+    })) {
+      return;
+    }
     const nextTitle = payload.title ?? title;
     const error = getContentTitleError(nextTitle);
     setTitleError(error);
@@ -430,6 +452,16 @@ function VideoLessonEditor({
 
   const save = (payload: ReturnType<typeof buildPayload>) => {
     if (readOnly) return;
+    if (!hasLessonChanges(payload, {
+      title: item.content.title,
+      description: item.content.description,
+      videoUrl: item.content.videoContent?.videoUrl ?? '',
+      durationSeconds: item.content.videoContent?.durationSeconds,
+      isPublished: item.content.isPublished,
+      allowDownload: item.content.videoContent?.allowDownload ?? true,
+    })) {
+      return;
+    }
     const error = getContentTitleError(payload.title);
     setTitleError(error);
     if (error) {
@@ -557,6 +589,15 @@ function DocumentLessonEditor({
     allowDownload?: boolean;
   }) => {
     if (readOnly) return;
+    if (!hasLessonChanges(payload, {
+      title: item.content.title,
+      description: item.content.description,
+      fileUrl: item.content.documentContent?.fileUrl ?? '',
+      isPublished: item.content.isPublished,
+      allowDownload: item.content.documentContent?.allowDownload ?? true,
+    })) {
+      return;
+    }
     const nextTitle = payload.title ?? title;
     const error = getContentTitleError(nextTitle);
     setTitleError(error);
@@ -745,6 +786,16 @@ export function ContentPanel({
   const selectedItem = contents.find((item) => item.contentId === selectedContentId) ?? null;
 
   useEffect(() => {
+    if (!selectedContentId || selectedItem) return;
+    const remapped = contents.find(
+      (item) => item.content.clonedFromContentId === selectedContentId,
+    );
+    if (remapped) {
+      setSelectedContentId(remapped.contentId);
+    }
+  }, [contents, selectedContentId, selectedItem, setSelectedContentId]);
+
+  useEffect(() => {
     if (readOnly || creatingLessonType !== 'exam' || !courseSlug) return;
     router.push(
       buildExamBuilderPath({
@@ -841,6 +892,7 @@ export function ContentPanel({
     <>
       {selectedItem.content.type === ContentType.TEXT ? (
         <TextLessonEditor
+          key={selectedItem.contentId}
           item={selectedItem}
           moduleId={moduleId}
           onDelete={handleDetach}
@@ -849,6 +901,7 @@ export function ContentPanel({
       ) : null}
       {selectedItem.content.type === ContentType.VIDEO ? (
         <VideoLessonEditor
+          key={selectedItem.contentId}
           item={selectedItem}
           moduleId={moduleId}
           onDelete={handleDetach}
@@ -857,6 +910,7 @@ export function ContentPanel({
       ) : null}
       {selectedItem.content.type === ContentType.DOCUMENT ? (
         <DocumentLessonEditor
+          key={selectedItem.contentId}
           item={selectedItem}
           moduleId={moduleId}
           onDelete={handleDetach}
@@ -865,6 +919,7 @@ export function ContentPanel({
       ) : null}
       {selectedItem.content.type === ContentType.QUIZ ? (
         <QuizLessonEditor
+          key={selectedItem.contentId}
           item={selectedItem}
           moduleId={moduleId}
           onDelete={handleDetach}
@@ -873,6 +928,7 @@ export function ContentPanel({
       ) : null}
       {selectedItem.content.type === ContentType.ASSIGNMENT ? (
         <AssignmentLessonEditor
+          key={selectedItem.contentId}
           item={selectedItem}
           moduleId={moduleId}
           onDelete={handleDetach}

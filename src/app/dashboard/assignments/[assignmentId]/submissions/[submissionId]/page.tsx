@@ -1,24 +1,18 @@
 'use client';
 
-import { useParams } from 'next/navigation';
-import { RoleGuard } from '@/guards/role-guard';
-import { UserRole } from '@/types/enum';
-import { AssignmentSubmissionReview } from '@/components/dashboard/assignments/assignment-submission-review';
+import { useEffect } from 'react';
+import { useParams, useRouter } from 'next/navigation';
 
-const ASSIGNMENT_MANAGER_ROLES = [
-  UserRole.INSTITUTION_ADMIN,
-  UserRole.LECTURER,
-];
-
-export default function AssignmentSubmissionReviewPage() {
+/** Deep links open the split submissions workspace with the submission selected. */
+export default function AssignmentSubmissionDeepLinkPage() {
   const params = useParams<{ assignmentId: string; submissionId: string }>();
+  const router = useRouter();
 
-  return (
-    <RoleGuard allowedRoles={ASSIGNMENT_MANAGER_ROLES}>
-      <AssignmentSubmissionReview
-        assignmentId={params.assignmentId}
-        submissionId={params.submissionId}
-      />
-    </RoleGuard>
-  );
+  useEffect(() => {
+    router.replace(
+      `/dashboard/assignments/${params.assignmentId}/submissions?submission=${encodeURIComponent(params.submissionId)}`,
+    );
+  }, [params.assignmentId, params.submissionId, router]);
+
+  return null;
 }
