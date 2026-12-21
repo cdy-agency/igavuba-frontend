@@ -149,7 +149,7 @@ export function CourseListItem({
               size="sm"
               className={getDashboardLabeledActionButtonClass()}
             >
-              <Link href={`/dashboard/courses/${course.slug}/results`}>
+              <Link href={`/dashboard/grades/${encodeURIComponent(course.slug)}`}>
                 <BarChart3 className={cn(dashboardActionIconClass, 'mr-1')} />
                 Results
               </Link>

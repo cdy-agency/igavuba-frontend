@@ -6,6 +6,7 @@ import { getModuleContents } from '@/api/content.api';
 import { getCourseModules } from '@/api/module.api';
 import { ContentType } from '@/types/content';
 import type { QuizListItem } from '@/types/quiz';
+import { getQuizAttemptCounts } from '@/api/quiz-instructor.api';
 
 export const quizListQueryKeys = {
   all: ['quiz-list'] as const,
@@ -42,15 +43,26 @@ async function fetchQuizListItems(): Promise<QuizListItem[]> {
           questionsCount: quiz.questions?.length ?? 0,
           passingScore: quiz.passingScore,
           maxAttempts: quiz.maxAttempts,
+          submissionsCount: 0,
           createdAt: content.createdAt,
         });
       }
     }
   }
 
-  return items.sort(
+  const sorted = items.sort(
     (left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
   );
+
+  if (sorted.length > 0) {
+    const countsResponse = await getQuizAttemptCounts(sorted.map((item) => item.quizId));
+    const counts = countsResponse.data?.counts ?? {};
+    for (const item of sorted) {
+      item.submissionsCount = counts[item.quizId] ?? 0;
+    }
+  }
+
+  return sorted;
 }
 
 export function useQuizList(enabled = true) {

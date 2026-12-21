@@ -24,7 +24,7 @@ import { ListItem } from '@tiptap/extension-list';
 import Heading from '@tiptap/extension-heading';
 import { ResizableImage } from 'tiptap-extension-resizable-image';
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { MenuBar } from './MenuBar';
+import { MenuBar, type MenuBarVariant } from './MenuBar';
 import { ImageBubbleMenu } from './ImageBubbleMenu';
 import { Video } from './extensions/Video';
 import { CustomBulletList, CustomOrderedList } from './CustomBulletList';
@@ -46,6 +46,15 @@ interface TiptapEditorProps {
   previewClassName?: string;
   /** When false, toolbar scrolls with content (recommended inside dashboard forms). */
   stickyToolbar?: boolean;
+  /**
+   * full = text lessons; basic = course descriptions; minimal = compact fields / quiz essays.
+   * Defaults to `minimal` when `compact` is true, otherwise `full`.
+   */
+  toolbar?: MenuBarVariant;
+  /** Shorter content area (e.g. quiz essay responses). */
+  compact?: boolean;
+  /** Show image & video tools (off for learner answer fields). */
+  allowInserts?: boolean;
 }
 
 function stripFontFamilyFromInlineStyles(html: string): string {
@@ -366,14 +375,18 @@ export default function TiptapEditor({
   autoPreview = false,
   previewClassName = '',
   stickyToolbar = true,
+  toolbar,
+  compact = false,
+  allowInserts = true,
 }: TiptapEditorProps) {
+  const toolbarVariant: MenuBarVariant = toolbar ?? (compact ? 'minimal' : 'full');
   const [isFocused, setIsFocused] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const contentUpdateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const hasPendingContentUpdateRef = useRef(false);
   const isMountedRef = useRef(true);
   const editorDomRef = useRef<HTMLElement | null>(null);
-  const blurHandledRef = useRef(false);
   const editorInstanceRef = useRef<Editor | null>(null);
 
   const shouldShowPreview = autoPreview ? !isFocused : isPreview;
@@ -445,24 +458,30 @@ export default function TiptapEditor({
     onUpdate({ editor }) {
       if (!isMountedRef.current || shouldShowPreview || !editor.isEditable) return;
 
+      hasPendingContentUpdateRef.current = true;
       if (contentUpdateTimeoutRef.current) {
         clearTimeout(contentUpdateTimeoutRef.current);
       }
 
       contentUpdateTimeoutRef.current = setTimeout(() => {
         if (!isMountedRef.current || !editor.isEditable) return;
+        contentUpdateTimeoutRef.current = null;
+        hasPendingContentUpdateRef.current = false;
         const html = editor.getHTML();
         onChange?.(html);
       }, 100);
     },
     onBlur({ editor }) {
-      blurHandledRef.current = true;
       if (isMountedRef.current) setIsFocused(false);
       if (contentUpdateTimeoutRef.current) {
         clearTimeout(contentUpdateTimeoutRef.current);
         contentUpdateTimeoutRef.current = null;
       }
       try {
+        if (hasPendingContentUpdateRef.current) {
+          hasPendingContentUpdateRef.current = false;
+          onChange?.(editor.getHTML());
+        }
         onBlur?.(editor.getHTML());
       } catch (err) {
         console.error('[TiptapEditor] onBlur handler error:', err);
@@ -480,10 +499,11 @@ export default function TiptapEditor({
         clearTimeout(contentUpdateTimeoutRef.current);
         contentUpdateTimeoutRef.current = null;
       }
-      if (!blurHandledRef.current) {
+      if (hasPendingContentUpdateRef.current) {
         try {
           const activeEditor = editorInstanceRef.current;
           if (activeEditor && !activeEditor.isDestroyed) {
+            hasPendingContentUpdateRef.current = false;
             onChange?.(activeEditor.getHTML());
             onBlur?.(activeEditor.getHTML());
           }
@@ -501,7 +521,9 @@ export default function TiptapEditor({
           'tiptap-content focus:outline-none',
           shouldShowPreview
             ? 'min-h-[auto] p-0 cursor-default select-text'
-            : 'min-h-[400px] p-5 bg-card rounded-xl shadow-md cursor-text',
+            : compact
+              ? 'min-h-[180px] p-4 bg-card rounded-lg border border-border/60 cursor-text'
+              : 'min-h-[400px] p-5 bg-card rounded-xl shadow-md cursor-text',
           'transition-all placeholder:text-muted-foreground text-foreground text-base leading-relaxed',
           className,
         ]
@@ -553,10 +575,6 @@ export default function TiptapEditor({
   }, [autoPreview, isFocused, editor]);
 
   useEffect(() => {
-    blurHandledRef.current = false;
-  }, [content]);
-
-  useEffect(() => {
     if (!editor || !isReady || editor.isDestroyed || !isMountedRef.current) return;
     if (isFocused) return;
 
@@ -584,12 +602,16 @@ export default function TiptapEditor({
           clearTimeout(wasUpdating);
           contentUpdateTimeoutRef.current = null;
         }
-        editor.setEditable(targetEditable);
+        if (hasPendingContentUpdateRef.current) {
+          hasPendingContentUpdateRef.current = false;
+          onChange?.(editor.getHTML());
+        }
+        editor.setEditable(targetEditable, false);
       } catch (error) {
         console.error('[TiptapEditor] Error in setEditable:', error);
       }
     }
-  }, [editor, shouldShowPreview, isReady]);
+  }, [editor, shouldShowPreview, isReady, onChange]);
 
   const handlePreviewClick = useCallback(() => {
     if (autoPreview && !isFocused && isReady && isMountedRef.current) {
@@ -642,7 +664,12 @@ export default function TiptapEditor({
                 : 'border-b border-border bg-card rounded-t-lg'
             }
           >
-            <MenuBar editor={editor} onUploadError={onUploadError} />
+            <MenuBar
+              editor={editor}
+              onUploadError={onUploadError}
+              variant={toolbarVariant}
+              allowInserts={allowInserts}
+            />
           </div>
         )}
         <div className="relative">

@@ -173,11 +173,19 @@ export function useAutoSave<T>(config: {
         await saveFnRef.current(valueToSave);
         if (unmountedRef.current) return;
 
-        lastSavedSerializedRef.current = stableSerialize(valueToSave);
-        setHasPendingSave(false);
+        const savedSerialized = stableSerialize(valueToSave);
+        lastSavedSerializedRef.current = savedSerialized;
         setLastSavedAt(new Date().toISOString());
-        removeLocalDraft();
-        reportStatus('saved', 'Saved');
+        if (latestSerializedRef.current !== savedSerialized) {
+          persistLocalDraft(latestValueRef.current);
+          setHasPendingSave(true);
+          saveQueuedRef.current = true;
+          reportStatus('pending', 'Pending changes');
+        } else {
+          setHasPendingSave(false);
+          removeLocalDraft();
+          reportStatus('saved', 'Saved');
+        }
       } catch (saveError) {
         if (unmountedRef.current) return;
 
@@ -186,7 +194,7 @@ export function useAutoSave<T>(config: {
         setHasPendingSave(true);
         setError(saveError instanceof Error ? saveError.message : String(saveError));
         reportStatus(offline ? 'offline' : 'pending', offline ? 'Offline draft' : 'Save pending');
-        persistLocalDraft(valueToSave);
+        persistLocalDraft(latestValueRef.current);
       } finally {
         saveInFlightRef.current = false;
         if (!unmountedRef.current) {

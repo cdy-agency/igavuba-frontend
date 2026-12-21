@@ -23,6 +23,8 @@ import { AssignmentSubmissionStatus } from '@/types/assignment.types';
 import { buildAssessmentsPath } from '@/lib/course-builder-navigation';
 import { GrantAttemptActions } from '@/components/academic/grant-attempt-actions';
 import { toast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
+import { GradingStatusBanner } from '@/components/dashboard/assessments/grading-status-banner';
 
 function formatDate(value: string | null) {
   if (!value) return '—';
@@ -35,9 +37,13 @@ function formatDate(value: string | null) {
 export function AssignmentSubmissionReview({
   assignmentId,
   submissionId,
+  embedded = false,
+  highlightUngraded = false,
 }: {
   assignmentId: string;
   submissionId: string;
+  embedded?: boolean;
+  highlightUngraded?: boolean;
 }) {
   const { data, isPending } = useAssignmentSubmission(submissionId, Boolean(submissionId));
   const saveGrade = useSaveAssignmentGrade(assignmentId);
@@ -90,32 +96,56 @@ export function AssignmentSubmissionReview({
 
   const { assignment, submission } = data;
   const isPublished = submission.status === AssignmentSubmissionStatus.PUBLISHED;
+  const needsGrade =
+    highlightUngraded &&
+    !isPublished &&
+    (submission.status === AssignmentSubmissionStatus.SUBMITTED || submission.score == null);
 
   return (
     <div className="space-y-4">
-      <div className="space-y-3 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Link href={buildAssessmentsPath('assignments')} className="hover:text-foreground">
-            Assessments
-          </Link>
-          <ChevronRight className="h-4 w-4" />
-          <span>Assignments</span>
-          <ChevronRight className="h-4 w-4" />
-          <Link
-            href={`/dashboard/assignments/${assignmentId}/submissions`}
-            className="hover:text-foreground"
-          >
-            Submissions
-          </Link>
-          <ChevronRight className="h-4 w-4" />
-          <span className="font-medium text-foreground">Review</span>
+      {!embedded ? (
+        <div className="space-y-3 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <Link href={buildAssessmentsPath('assignments')} className="hover:text-foreground">
+              Assessments
+            </Link>
+            <ChevronRight className="h-4 w-4" />
+            <span>Assignments</span>
+            <ChevronRight className="h-4 w-4" />
+            <Link
+              href={`/dashboard/assignments/${assignmentId}/submissions`}
+              className="hover:text-foreground"
+            >
+              Submissions
+            </Link>
+            <ChevronRight className="h-4 w-4" />
+            <span className="font-medium text-foreground">Review</span>
+          </div>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{assignment.title}</h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Attempt {submission.attemptNumber} · {submission.status}
+              </p>
+            </div>
+            <GrantAttemptActions
+              assessmentId={assignment.assessmentId}
+              learnerProfileId={submission.learner.id}
+              learnerName={submission.learner.name}
+              assessmentTitle={assignment.title}
+            />
+          </div>
         </div>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{assignment.title}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-semibold text-foreground">
+              {submission.learner.name ?? submission.learner.email}
+            </span>
+            <span className="text-muted-foreground">·</span>
+            <span className="text-muted-foreground">
               Attempt {submission.attemptNumber} · {submission.status}
-            </p>
+            </span>
           </div>
           <GrantAttemptActions
             assessmentId={assignment.assessmentId}
@@ -124,33 +154,52 @@ export function AssignmentSubmissionReview({
             assessmentTitle={assignment.title}
           />
         </div>
-      </div>
+      )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-4 rounded-lg border bg-card p-5 shadow-sm">
-          <div>
-            <h2 className="text-lg font-semibold">Student information</h2>
-            <p className="mt-2 font-medium">{submission.learner.name ?? submission.learner.email}</p>
-            <p className="text-sm text-muted-foreground">{submission.learner.email}</p>
-          </div>
+      {needsGrade ? (
+        <GradingStatusBanner>
+          Waiting for your score — add points and feedback, then publish when ready.
+        </GradingStatusBanner>
+      ) : null}
 
-          <div className="grid gap-2 text-sm sm:grid-cols-2">
-            <p>
-              <span className="text-muted-foreground">Submitted:</span>{' '}
-              {formatDate(submission.submittedAt)}
-            </p>
-            <p>
-              <span className="text-muted-foreground">Attempt:</span> {submission.attemptNumber}
-            </p>
-            <p>
-              <span className="text-muted-foreground">Graded:</span>{' '}
-              {formatDate(submission.gradedAt)}
-            </p>
-            <p>
-              <span className="text-muted-foreground">Published:</span>{' '}
-              {formatDate(submission.publishedAt)}
-            </p>
-          </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-4 rounded-lg border bg-card p-4 shadow-sm sm:p-5">
+          {embedded ? (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <span>
+                <span className="font-medium text-foreground">Submitted</span>{' '}
+                {formatDate(submission.submittedAt)}
+              </span>
+              <span>
+                <span className="font-medium text-foreground">Attempt</span> {submission.attemptNumber}
+              </span>
+            </div>
+          ) : (
+            <>
+              <div>
+                <h2 className="text-base font-semibold">Student information</h2>
+                <p className="mt-1 font-medium">{submission.learner.name ?? submission.learner.email}</p>
+                <p className="text-sm text-muted-foreground">{submission.learner.email}</p>
+              </div>
+              <div className="grid gap-2 text-sm sm:grid-cols-2">
+                <p>
+                  <span className="text-muted-foreground">Submitted:</span>{' '}
+                  {formatDate(submission.submittedAt)}
+                </p>
+                <p>
+                  <span className="text-muted-foreground">Attempt:</span> {submission.attemptNumber}
+                </p>
+                <p>
+                  <span className="text-muted-foreground">Graded:</span>{' '}
+                  {formatDate(submission.gradedAt)}
+                </p>
+                <p>
+                  <span className="text-muted-foreground">Published:</span>{' '}
+                  {formatDate(submission.publishedAt)}
+                </p>
+              </div>
+            </>
+          )}
 
           {submission.textAnswer ? (
             <div>
@@ -215,23 +264,29 @@ export function AssignmentSubmissionReview({
           ) : null}
         </div>
 
-        <div className="space-y-4 rounded-lg border bg-card p-5 shadow-sm">
+        <div
+          className={cn(
+            'space-y-4 rounded-lg border bg-card p-5 shadow-sm',
+            needsGrade && 'border-amber-400 ring-2 ring-amber-200/80',
+          )}
+        >
           <div>
-            <h2 className="text-lg font-semibold">Grade form</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Passing score: {assignment.passingScore}% · Max score: {maxScore}
+            <h2 className="text-base font-semibold">Grade</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Pass {assignment.passingScore}% · Max {maxScore}
             </p>
           </div>
 
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="submission-score">Score (0-{maxScore})</Label>
+              <Label htmlFor="submission-score">Score</Label>
               <Input
                 id="submission-score"
                 type="number"
                 min={0}
                 max={maxScore}
                 value={score}
+                placeholder={`Enter score (0–${maxScore})`}
                 onChange={(event) => setScore(event.target.value)}
                 disabled={isPublished || saveGrade.isPending}
               />
@@ -241,8 +296,9 @@ export function AssignmentSubmissionReview({
               <Textarea
                 id="submission-feedback"
                 value={feedback}
+                placeholder="Optional feedback for the learner…"
                 onChange={(event) => setFeedback(event.target.value)}
-                rows={6}
+                rows={5}
                 disabled={isPublished || saveGrade.isPending}
               />
             </div>

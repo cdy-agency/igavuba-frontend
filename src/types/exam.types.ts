@@ -15,18 +15,22 @@ export interface ExamQuestionOption {
 export interface ExamQuestion {
   id: string;
   examId?: string | null;
+  examSectionId?: string | null;
   type: string;
   title: string;
   instructions?: string | null;
   explanation?: string | null;
   points: number;
   order: number;
+  allowPartialCredit?: boolean;
+  config?: unknown;
   isManualGraded?: boolean;
   options: ExamQuestionOption[];
 }
 
 export interface ExamDetail {
   id: string;
+  logicalExamId: string;
   assessmentId: string;
   passingScore: number;
   maxAttempts: number;
@@ -54,6 +58,7 @@ export interface ExamDetail {
     };
   };
   questions: ExamQuestion[];
+  sections: Array<{ id: string; title: string; order: number }>;
 }
 
 export interface ExamListItem {
@@ -69,6 +74,7 @@ export interface ExamListItem {
   questionsCount: number;
   passingScore: number;
   maxAttempts: number;
+  submissionsCount?: number;
   createdAt: string;
 }
 

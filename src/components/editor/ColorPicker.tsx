@@ -19,7 +19,7 @@ export const ColorPicker = ({ icon: Icon, title, colors, onColorSelect }: ColorP
           <Icon className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-80">
+      <PopoverContent data-editor-popover className="w-80">
         <div className="space-y-3">
           <Label className="text-sm font-medium">{title}</Label>
           <div className="grid grid-cols-10 gap-2">

@@ -3,12 +3,29 @@ import type { QuestionType } from '@/types/question';
 
 export interface ExamLearnerQuestion {
   id: string;
+  section?: { id: string; title: string } | null;
   type: QuestionType | string;
   title: string;
   instructions?: string | null;
   points: number;
   order: number;
   options: Array<{ id: string; text: string; order: number }>;
+  matching?: {
+    leftItems: Array<{ id: string; text: string; order: number }>;
+    rightItems: Array<{ id: string; text: string }>;
+  };
+  fillBlanks?: {
+    blanks: Array<{ id: string; position: number; placeholder?: string }>;
+  };
+  shortText?: { maxLength?: number };
+  numeric?: { step?: string };
+  fileUpload?: {
+    acceptedMimeTypes: string[];
+    acceptedExtensions: string[];
+    maxFiles: number;
+    maxSizeBytes: number;
+    instructions?: string;
+  };
 }
 
 export interface LearningExamContent {
@@ -37,6 +54,10 @@ export interface ExamAttemptStartPayload {
   maxAttempts: number;
   passingScore: number;
   timeLimitMinutes: number | null;
+  resumed?: boolean;
+  saveRevision?: number;
+  currentQuestionIndex?: number;
+  savedAnswers?: ExamSubmitPayload['answers'];
   settings: LearningExamContent['settings'];
   title: string;
   description: string | null;
@@ -67,6 +88,7 @@ export interface ExamSubmitPayload {
     questionId: string;
     selectedOptionIds?: string[];
     textAnswer?: string;
+    textResponse?: unknown;
   }>;
 }
 

@@ -312,13 +312,30 @@ function ModuleLessons({
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
-    const oldIndex = localContents.findIndex((item) => item.contentId === active.id);
-    const newIndex = localContents.findIndex((item) => item.contentId === over.id);
+    const sourceList: ModuleContentItem[] = contentsData ?? localContents;
+    const oldIndex = sourceList.findIndex((item) => item.contentId === active.id);
+    const newIndex = sourceList.findIndex((item) => item.contentId === over.id);
     if (oldIndex === -1 || newIndex === -1) return;
 
-    const reordered = arrayMove(localContents, oldIndex, newIndex);
+    const reordered = arrayMove([...sourceList], oldIndex, newIndex);
+    const contentIds = reordered.map((item) => item.contentId);
+    const uniqueIds = new Set(contentIds);
+    if (uniqueIds.size !== contentIds.length) {
+      setLocalContents(sourceList);
+      return;
+    }
+
     setLocalContents(reordered);
-    reorderMutation.mutate({ contentIds: reordered.map((item) => item.contentId) });
+    reorderMutation.mutate(
+      { contentIds },
+      {
+        onError: () => {
+          if (contentsData) {
+            setLocalContents(contentsData);
+          }
+        },
+      },
+    );
   };
 
   return (
@@ -376,8 +393,18 @@ function ModuleLessons({
         confirmText="Remove lesson"
         onConfirm={async () => {
           if (!lessonToDetach) return;
-          await detachMutation.mutateAsync(lessonToDetach.contentId);
+          const detachedContentId = lessonToDetach.contentId;
+          setLocalContents((prev) =>
+            prev.filter((item) => item.contentId !== detachedContentId),
+          );
           setLessonToDetach(null);
+          try {
+            await detachMutation.mutateAsync(detachedContentId);
+          } catch {
+            if (contentsData) {
+              setLocalContents(contentsData);
+            }
+          }
         }}
       />
       ) : null}

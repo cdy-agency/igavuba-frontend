@@ -14,15 +14,37 @@ export interface LearnerQuizQuestion {
   id: string;
   type: QuestionType;
   title: string;
+  instructions?: string | null;
   points: number;
   order: number;
   explanation?: string | null;
   options: LearnerQuizOption[];
+  matching?: {
+    leftItems: Array<{ id: string; text: string; order: number }>;
+    rightItems: Array<{ id: string; text: string }>;
+  };
+  fillBlanks?: {
+    blanks: Array<{ id: string; position: number; placeholder?: string }>;
+  };
+  shortText?: { maxLength?: number };
+  numeric?: { step?: string };
+  fileUpload?: {
+    acceptedMimeTypes: string[];
+    acceptedExtensions: string[];
+    maxFiles: number;
+    maxSizeBytes: number;
+    instructions?: string;
+  };
   selectedOptionIds?: string[];
+  textAnswer?: string | null;
+  textResponse?: unknown;
   isCorrect?: boolean;
   earnedPoints?: number;
   correctSelections?: number | null;
   totalCorrectOptions?: number | null;
+  allowPartialCredit?: boolean;
+  requiresManualGrading?: boolean;
+  gradingUnavailable?: boolean;
 }
 
 export interface QuizAttemptSummary {
@@ -56,6 +78,10 @@ export interface QuizAttemptStartPayload {
   maxAttempts: number;
   passingScore: number;
   timeLimitMinutes: number | null;
+  resumed?: boolean;
+  saveRevision?: number;
+  currentQuestionIndex?: number;
+  savedAnswers?: QuizSubmitAnswerPayload[];
   settings: AssessmentSettings;
   title: string;
   description: string | null;
@@ -63,9 +89,17 @@ export interface QuizAttemptStartPayload {
   questions: LearnerQuizQuestion[];
 }
 
+export type LearnerAnswerState = {
+  optionIds: Record<string, string[]>;
+  textAnswers: Record<string, string>;
+  textResponses: Record<string, unknown>;
+};
+
 export interface QuizSubmitAnswerPayload {
   questionId: string;
-  selectedOptionIds: string[];
+  selectedOptionIds?: string[];
+  textAnswer?: string;
+  textResponse?: unknown;
 }
 
 export interface QuizSubmitPayload {

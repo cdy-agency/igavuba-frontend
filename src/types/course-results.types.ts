@@ -1,5 +1,19 @@
 export type CourseResultsEnrollmentType = 'INTERNAL' | 'PUBLIC';
 
+export interface GradebookCourse {
+  id: string;
+  title: string;
+  slug: string;
+  shortDescription: string | null;
+  status: string;
+  level: string | null;
+  updatedAt: string;
+  submissionCount: number | null;
+  hasSharedAssessment: boolean;
+}
+
+export type GradebookSortKey = 'title' | 'status' | 'level' | 'updatedAt' | 'submissions';
+
 export type CourseResultsEnrollmentFilter = 'all' | 'internal' | 'public';
 
 export type CourseResultsStatusFilter =
@@ -22,6 +36,7 @@ export interface CourseLearnerResultRow {
   userId: string;
   name: string;
   email: string;
+  profileImage?: string | null;
   enrollmentType: CourseResultsEnrollmentType;
   progress: number;
   quizAverage: number | null;

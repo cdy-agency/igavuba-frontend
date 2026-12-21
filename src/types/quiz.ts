@@ -120,5 +120,6 @@ export interface QuizListItem {
   questionsCount: number;
   passingScore: number;
   maxAttempts: number;
+  submissionsCount: number;
   createdAt: string;
 }

@@ -2,27 +2,15 @@
 
 import { RoleGuard } from '@/guards/role-guard';
 import { UserRole } from '@/types/enum';
-import { PageHeader } from '@/components/dashboard/page-header';
 import { StudentsTable } from '@/components/dashboard/students/students-table';
-import { useDashboard } from '@/contexts/dashboard-context';
 
 const STUDENT_VIEWER_ROLES = [UserRole.LECTURER, UserRole.DATA_MANAGER];
 
 export function StudentsPage() {
-  const { role } = useDashboard();
-  const isReadOnly = role === UserRole.LECTURER;
-
   return (
     <RoleGuard allowedRoles={STUDENT_VIEWER_ROLES}>
-      <div className="space-y-8">
-        <PageHeader
-          title="Students"
-          description={
-            isReadOnly
-              ? 'View internal students and their course progress.'
-              : 'Browse internal student records and enrollment progress.'
-          }
-        />
+      <div className="space-y-5">
+        <div className="border-b border-border pb-4"><h1 className="text-2xl font-semibold">Students</h1></div>
         <StudentsTable />
       </div>
     </RoleGuard>

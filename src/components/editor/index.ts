@@ -1,6 +1,7 @@
 export { default as TiptapEditor } from './TiptapEditor';
 export { TiptapContent } from './TiptapContent';
-export { MenuBar } from './MenuBar';
+export { MenuBar, type MenuBarVariant } from './MenuBar';
+export { ToolbarIconButton, ToolbarWrap } from './toolbar-primitives';
 export { ToolbarButton } from './ToolbarButton';
 export { TextColorPicker, BackgroundColorPicker } from './ColorPicker';
 export { LinkDialog } from './LinkDialog';

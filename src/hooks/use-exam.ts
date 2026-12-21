@@ -32,6 +32,18 @@ import { getApiErrorMessage } from '@/lib/auth';
 import { toast } from '@/lib/toast';
 import { examListQueryKeys } from '@/hooks/use-exam-list';
 import { moduleContentQueryKeys } from '@/hooks/use-module-contents';
+import { refreshBuilderRevision } from '@/lib/refresh-builder-revision';
+import type { ModuleContentItem } from '@/types/content';
+import type { ExamMutationResponse } from '@/types/exam.types';
+import {
+  appendExamDetailQuestion,
+  findExamQuestionIdByOptionId,
+  patchExamDetailQuestion,
+  patchExamQuestionOption,
+  preserveExamQuestionsForMetaSave,
+  removeExamDetailQuestion,
+  removeExamQuestionOption,
+} from '@/lib/assessment-query-cache';
 
 export const examQueryKeys = {
   detail: (examId: string) => ['exams', examId] as const,
@@ -63,21 +75,60 @@ export function useCreateExam() {
   });
 }
 
-export function useUpdateExam(examId: string, moduleId?: string) {
+export function useUpdateExam(
+  examId: string,
+  options?: { silent?: boolean; moduleId?: string },
+) {
   const queryClient = useQueryClient();
+  const silent = options?.silent === true;
+  const moduleId = options?.moduleId;
 
   return useMutation({
     mutationFn: (payload: UpdateExamPayload) => updateExam(examId, payload),
     onSuccess: (response) => {
-      toast.success(response.message || 'Exam updated successfully');
-      void queryClient.invalidateQueries({ queryKey: examQueryKeys.detail(examId) });
-      void queryClient.invalidateQueries({ queryKey: examListQueryKeys.all });
+      refreshBuilderRevision(queryClient);
+      if (!silent) {
+        toast.success(response.message || 'Exam updated successfully');
+      }
+      queryClient.setQueryData<ExamMutationResponse>(
+        examQueryKeys.detail(examId),
+        (previous: ExamMutationResponse | undefined) =>
+          silent && previous
+            ? preserveExamQuestionsForMetaSave(previous, response)
+            : response,
+      );
+      if (!silent) {
+        void queryClient.invalidateQueries({ queryKey: examListQueryKeys.all });
+      }
       if (moduleId) {
-        void queryClient.invalidateQueries({ queryKey: moduleContentQueryKeys.list(moduleId) });
+        const exam = response.data;
+        queryClient.setQueryData(
+          moduleContentQueryKeys.list(moduleId),
+          (current: ModuleContentItem[] | undefined) => {
+            if (!current || !exam) return current;
+            return current.map((item) => {
+              const matchesExam =
+                item.content.assessment?.exam?.id === examId ||
+                item.contentId === exam.assessment.contentId;
+              if (!matchesExam) return item;
+              return {
+                ...item,
+                content: {
+                  ...item.content,
+                  title: exam.assessment.title,
+                  description: exam.assessment.description,
+                  isPublished: exam.assessment.content.isPublished,
+                },
+              };
+            });
+          },
+        );
       }
     },
     onError: (error) => {
-      toast.error(getApiErrorMessage(error, 'Unable to update exam.'));
+      if (!silent) {
+        toast.error(getApiErrorMessage(error, 'Unable to update exam.'));
+      }
     },
   });
 }
@@ -118,8 +169,9 @@ export function useCreateExamQuestion(examId: string, moduleId?: string) {
   return useMutation({
     mutationFn: (payload: CreateQuestionPayload & { instructions?: string }) =>
       createExamQuestion(examId, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: examQueryKeys.detail(examId) });
+    onSuccess: (response) => {
+      refreshBuilderRevision(queryClient);
+      appendExamDetailQuestion(queryClient, examId, response.data);
       if (moduleId) {
         queryClient.invalidateQueries({ queryKey: moduleContentQueryKeys.list(moduleId) });
       }
@@ -136,6 +188,7 @@ export function useReorderExamQuestions(examId: string, moduleId?: string) {
   return useMutation({
     mutationFn: (questionIds: string[]) => reorderExamQuestions(examId, questionIds),
     onSuccess: (response) => {
+      refreshBuilderRevision(queryClient);
       queryClient.setQueryData(examQueryKeys.detail(examId), response);
       if (moduleId) {
         queryClient.invalidateQueries({ queryKey: moduleContentQueryKeys.list(moduleId) });
@@ -152,18 +205,20 @@ export function useUpdateExamQuestion(examId: string, moduleId?: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    scope: { id: `exam-question-updates:${examId}` },
     mutationFn: ({
       questionId,
       payload,
     }: {
       questionId: string;
-      payload: UpdateQuestionPayload & { instructions?: string };
+      payload: UpdateQuestionPayload & { instructions?: string; resetOptionsForType?: boolean };
     }) => updateExamQuestion(questionId, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: examQueryKeys.detail(examId) });
-      if (moduleId) {
-        queryClient.invalidateQueries({ queryKey: moduleContentQueryKeys.list(moduleId) });
-      }
+    onSuccess: (response, { questionId }) => {
+      refreshBuilderRevision(queryClient);
+      patchExamDetailQuestion(queryClient, examId, {
+        ...response.data,
+        id: questionId,
+      });
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'Unable to update question.'));
@@ -176,8 +231,9 @@ export function useDeleteExamQuestion(examId: string, moduleId?: string) {
 
   return useMutation({
     mutationFn: (questionId: string) => deleteExamQuestion(questionId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: examQueryKeys.detail(examId) });
+    onSuccess: (_response, questionId) => {
+      refreshBuilderRevision(queryClient);
+      removeExamDetailQuestion(queryClient, examId, questionId);
       if (moduleId) {
         queryClient.invalidateQueries({ queryKey: moduleContentQueryKeys.list(moduleId) });
       }
@@ -199,11 +255,9 @@ export function useCreateExamQuestionOption(examId: string, moduleId?: string) {
       questionId: string;
       payload: CreateQuestionOptionPayload;
     }) => createExamQuestionOption(questionId, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: examQueryKeys.detail(examId) });
-      if (moduleId) {
-        queryClient.invalidateQueries({ queryKey: moduleContentQueryKeys.list(moduleId) });
-      }
+    onSuccess: (response, variables) => {
+      refreshBuilderRevision(queryClient);
+      patchExamQuestionOption(queryClient, examId, variables.questionId, response.data);
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'Unable to add option.'));
@@ -222,11 +276,9 @@ export function useUpdateExamQuestionOption(examId: string, moduleId?: string) {
       optionId: string;
       payload: UpdateQuestionOptionPayload;
     }) => updateExamQuestionOption(optionId, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: examQueryKeys.detail(examId) });
-      if (moduleId) {
-        queryClient.invalidateQueries({ queryKey: moduleContentQueryKeys.list(moduleId) });
-      }
+    onSuccess: (response) => {
+      refreshBuilderRevision(queryClient);
+      patchExamQuestionOption(queryClient, examId, response.data.questionId, response.data);
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'Unable to update option.'));
@@ -239,10 +291,13 @@ export function useDeleteExamQuestionOption(examId: string, moduleId?: string) {
 
   return useMutation({
     mutationFn: (optionId: string) => deleteExamQuestionOption(optionId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: examQueryKeys.detail(examId) });
-      if (moduleId) {
-        queryClient.invalidateQueries({ queryKey: moduleContentQueryKeys.list(moduleId) });
+    onSuccess: (_response, optionId) => {
+      refreshBuilderRevision(queryClient);
+      const questionId = findExamQuestionIdByOptionId(queryClient, examId, optionId);
+      if (questionId) {
+        removeExamQuestionOption(queryClient, examId, questionId, optionId);
+      } else {
+        queryClient.invalidateQueries({ queryKey: examQueryKeys.detail(examId) });
       }
     },
     onError: (error) => {

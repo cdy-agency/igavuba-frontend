@@ -8,6 +8,7 @@ import type {
   CourseRevisionQueueItem,
   CourseRevisionStatus,
 } from '@/types/course-revision';
+import type { ExamCloneMappingDto } from '@/lib/exam-draft-mapping';
 import type { ReviewCommentInput } from '@/types/course-review';
 
 function toQueryRecord(params: CourseRevisionListQuery): Record<string, string | number> {
@@ -49,8 +50,16 @@ export async function startCourseRevision(courseId: string) {
       revisionStatus: CourseRevisionStatus;
       activeRevisionWorkspaceId: string;
       alreadyExists?: boolean;
+      examCloneMappings?: ExamCloneMappingDto[];
     }>
   >(`/courses/${courseId}/start-revision`);
+  return response.data;
+}
+
+export async function getRevisionExamCloneMappings(courseId: string) {
+  const response = await apiClient.get<
+    CourseMutationResponse<{ examCloneMappings: ExamCloneMappingDto[] }>
+  >(`/courses/${courseId}/revision/exam-clone-mappings`);
   return response.data;
 }
 
@@ -68,7 +77,7 @@ export async function submitCourseRevision(courseId: string) {
 
 export async function resubmitCourseRevision(courseId: string) {
   const response = await apiClient.post<
-    CourseMutationResponse<{ id: string; revisionStatus: CourseRevisionStatus }>
+    CourseMutationResponse<{ id: string; revisionStatus: CourseRevisionStatus | null; hasUnpublishedChanges?: boolean }>
   >(`/courses/${courseId}/resubmit-revision`);
   return response.data;
 }
@@ -93,5 +102,16 @@ export async function requestCourseRevisionChanges(
   const response = await apiClient.patch<
     CourseMutationResponse<{ id: string; revisionStatus: CourseRevisionStatus }>
   >(`/courses/${courseId}/request-revision-changes`, { comments });
+  return response.data;
+}
+
+export async function discardCourseRevision(courseId: string) {
+  const response = await apiClient.post<
+    CourseMutationResponse<{
+      id: string;
+      hasUnpublishedChanges: boolean;
+      revisionStatus: null;
+    }>
+  >(`/courses/${courseId}/discard-revision`);
   return response.data;
 }

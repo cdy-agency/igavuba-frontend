@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Clock, Loader2 } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Textarea } from '@/components/ui/textarea';
 import {
   useExamAttemptResult,
   useMyExamAttempts,
@@ -19,13 +19,38 @@ import type {
   ExamPublishedResult,
   LearningExamContent,
 } from '@/types/exam-attempt';
+import {
+  LearnerQuestionInput,
+  isLearnerQuestionAnswered,
+} from '@/components/quiz/learner-question-input';
+import type { LearnerAnswerState } from '@/types/quiz-attempt';
+import type { LearnerQuizQuestion } from '@/types/quiz-attempt';
+import { AttemptSaveStatus as AttemptSaveStatusBadge } from '@/components/quiz/attempt-save-status';
+import { AssessmentProgress } from '@/components/content/assessment-progress';
+import { AssessmentRichText } from '@/components/quiz/assessment-rich-text';
+import { LearnerContentSkeleton } from '@/components/learn/learner-skeleton';
+import { useAttemptAutosave } from '@/hooks/use-attempt-autosave';
+import { getStoredAuthState } from '@/lib/auth';
+import { findAttemptAutosaveSnapshotByQuiz } from '@/lib/attempt-autosave-storage';
+import {
+  buildQuizSubmitAnswers,
+  hydrateLearnerAnswerState,
+  hydrateLearnerAnswerStateFromRecord,
+  isLongTextType,
+  mergeLearnerAnswerStates,
+} from '@/utils/question-utils';
 import { cn } from '@/lib/utils';
 import { getExamAvailabilityBlockReason } from '@/lib/exam-attempt-access';
+import {
+  LearnerAssessmentOutcomeBanner,
+  type LearnerAssessmentOutcome,
+} from '@/components/learn/learner-assessment-outcome-banner';
 
 interface ExamPlayerProps {
   examId: string;
   courseId: string;
   courseSlug?: string;
+  contentId?: string;
   examMeta: LearningExamContent;
   title: string;
   description?: string | null;
@@ -92,7 +117,7 @@ function OptionControl({
 function ExamPublishedResultView({ result }: { result: ExamPublishedResult }) {
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 rounded-lg border bg-muted/20 p-5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 border-y border-slate-200 py-5 sm:grid-cols-3 sm:gap-8">
         <div>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Final score</p>
           <p className="mt-1 text-2xl font-semibold">
@@ -120,7 +145,7 @@ function ExamPublishedResultView({ result }: { result: ExamPublishedResult }) {
         <div className="space-y-4">
           <h3 className="text-lg font-semibold">Review</h3>
           {result.questions.map((question, index) => (
-            <div key={question.id} className="rounded-lg border p-4">
+            <div key={question.id} className={cn('rounded-md border p-4 sm:p-5', question.earnedPoints >= question.points ? 'border-emerald-100 bg-emerald-50/60' : question.earnedPoints > 0 ? 'border-amber-100 bg-amber-50/60' : 'border-rose-100 bg-rose-50/50')}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -128,17 +153,15 @@ function ExamPublishedResultView({ result }: { result: ExamPublishedResult }) {
                   </p>
                   <p className="mt-1 font-medium">{question.title}</p>
                 </div>
-                <span className="rounded-full border px-3 py-1 text-xs font-semibold">
+                <span className="text-xs font-semibold text-slate-600">
                   {question.earnedPoints}/{question.points} pts
                 </span>
               </div>
 
-              {question.type === QuestionType.ESSAY ? (
+              {isLongTextType(question.type as QuestionType) ? (
                 <div className="mt-3 space-y-2">
                   <p className="text-sm font-medium text-muted-foreground">Your answer</p>
-                  <p className="whitespace-pre-wrap rounded-md border bg-muted/20 px-3 py-2 text-sm">
-                    {question.textAnswer || '—'}
-                  </p>
+                  <AssessmentRichText value={question.textAnswer || '—'} className="rounded-md border bg-muted/20 px-3 py-2" />
                   {question.feedback ? (
                     <div>
                       <p className="text-sm font-medium text-muted-foreground">Feedback</p>
@@ -156,7 +179,7 @@ function ExamPublishedResultView({ result }: { result: ExamPublishedResult }) {
                       <li
                         key={option.id}
                         className={cn(
-                          'rounded-md border px-3 py-2 text-sm',
+                          'rounded-md border bg-white px-3 py-2.5 text-sm',
                           selected
                             ? 'border-primary bg-primary/5'
                             : showCorrect
@@ -196,8 +219,8 @@ export function ExamPlayer({
   examId,
   courseId,
   courseSlug,
+  contentId,
   examMeta,
-  title,
   description,
   instructions,
   isCompleted,
@@ -205,6 +228,7 @@ export function ExamPlayer({
   externalBlockReason = null,
   onContinue,
 }: ExamPlayerProps) {
+  const reduceMotion = useReducedMotion();
   const { data: attemptHistory, isPending: isHistoryPending } = useMyExamAttempts(examId, courseId);
   const startAttempt = useStartExamAttempt(examId, courseId, courseSlug);
   const submitAttempt = useSubmitExamAttempt(examId, courseId, courseSlug);
@@ -234,10 +258,15 @@ export function ExamPlayer({
   const [selectedAttemptId, setSelectedAttemptId] = useState<string | null>(null);
   const [attemptData, setAttemptData] = useState<ExamAttemptStartPayload | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [optionAnswers, setOptionAnswers] = useState<Record<string, string[]>>({});
-  const [textAnswers, setTextAnswers] = useState<Record<string, string>>({});
+  const [answerState, setAnswerState] = useState<LearnerAnswerState>({
+    optionIds: {},
+    textAnswers: {},
+    textResponses: {},
+  });
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [saveRevision, setSaveRevision] = useState(0);
+  const learnerUserId = getStoredAuthState()?.user.id ?? '';
 
   const resultAttemptId =
     selectedAttemptId ?? bestPublishedAttemptId ?? publishedAttempt?.id ?? '';
@@ -262,6 +291,30 @@ export function ExamPlayer({
       !availabilityBlockReason &&
       !externalBlockReason,
   );
+  const examOutcome = useMemo((): LearnerAssessmentOutcome | null => {
+    if (phase === 'attempt') return null;
+    if (hasPassedExam) return 'passed';
+    if (isCompleted && hasPassedExam) return 'completed';
+    if (awaitingReviewAttempt && !hasPassedExam) return 'under-review';
+    if (canRetryAfterFail) return 'failed-retry';
+    if (
+      publishedAttempts.length > 0 &&
+      !hasPassedExam &&
+      attemptsRemaining <= 0 &&
+      !awaitingReviewAttempt
+    ) {
+      return 'failed-exhausted';
+    }
+    return null;
+  }, [
+    awaitingReviewAttempt,
+    attemptsRemaining,
+    canRetryAfterFail,
+    hasPassedExam,
+    isCompleted,
+    phase,
+    publishedAttempts.length,
+  ]);
   const attemptBlockReason = useMemo(() => {
     if (attemptHistory?.inProgressAttemptId) return null;
     if (externalBlockReason) return externalBlockReason;
@@ -360,25 +413,55 @@ export function ExamPlayer({
     return () => window.clearInterval(intervalId);
   }, [attemptData, phase]);
 
-  const isQuestionAnswered = (question: ExamLearnerQuestion) => {
-    if (question.type === QuestionType.ESSAY) {
-      return Boolean(textAnswers[question.id]?.trim());
-    }
-    return (optionAnswers[question.id]?.length ?? 0) > 0;
-  };
+  const learnerQuestions = questions as LearnerQuizQuestion[];
 
   const allAnswered = useMemo(
-    () => questions.every((question) => isQuestionAnswered(question)),
-    [questions, optionAnswers, textAnswers],
+    () => learnerQuestions.every((question) => isLearnerQuestionAnswered(question, answerState)),
+    [answerState, learnerQuestions],
   );
+
+  const currentQuestionAnswered = currentQuestion
+    ? isLearnerQuestionAnswered(currentQuestion as LearnerQuizQuestion, answerState)
+    : false;
+
+  const { status: autosaveStatus, lastSavedAt, flushNow, clearSnapshot } = useAttemptAutosave({
+    enabled: phase === 'attempt' && Boolean(attemptData?.attemptId),
+    kind: 'exam',
+    assessmentId: examId,
+    courseId,
+    userId: learnerUserId,
+    attemptId: attemptData?.attemptId ?? null,
+    saveRevision,
+    onSaveRevisionChange: setSaveRevision,
+    questions: learnerQuestions,
+    answerState,
+    currentQuestionIndex: currentIndex,
+    remainingSeconds,
+  });
 
   const handleStart = async () => {
     try {
       const response = await startAttempt.mutateAsync();
-      setAttemptData(response.data);
-      setOptionAnswers({});
-      setTextAnswers({});
-      setCurrentIndex(0);
+      const data = response.data;
+      let restoredState = hydrateLearnerAnswerState(data.savedAnswers ?? []);
+      const localSnapshot =
+        learnerUserId
+          ? await findAttemptAutosaveSnapshotByQuiz(examId, learnerUserId)
+          : null;
+      if (localSnapshot && localSnapshot.attemptId === data.attemptId) {
+        restoredState = mergeLearnerAnswerStates(
+          restoredState,
+          hydrateLearnerAnswerStateFromRecord(localSnapshot.answers),
+        );
+      }
+      setAttemptData(data);
+      setAnswerState(restoredState);
+      setCurrentIndex(
+        localSnapshot?.attemptId === data.attemptId
+          ? (localSnapshot.currentQuestionIndex ?? data.currentQuestionIndex ?? 0)
+          : (data.currentQuestionIndex ?? 0),
+      );
+      setSaveRevision(data.saveRevision ?? 0);
       setSubmitMessage(null);
       setSelectedAttemptId(null);
       setPhase('attempt');
@@ -387,38 +470,19 @@ export function ExamPlayer({
     }
   };
 
-  const handleOptionToggle = (question: ExamLearnerQuestion, optionId: string, checked: boolean) => {
-    setOptionAnswers((current) => {
-      const existing = current[question.id] ?? [];
-
-      if (question.type === QuestionType.MULTIPLE_CHOICE) {
-        const next = checked
-          ? Array.from(new Set([...existing, optionId]))
-          : existing.filter((id) => id !== optionId);
-        return { ...current, [question.id]: next };
-      }
-
-      return { ...current, [question.id]: checked ? [optionId] : [] };
-    });
-  };
-
   const handleSubmit = async (autoFromTimer = false) => {
     if (!attemptData) return;
     if (!autoFromTimer && !allAnswered) return;
 
     const payload = {
       attemptId: attemptData.attemptId,
-      answers: questions.map((question) => ({
-        questionId: question.id,
-        selectedOptionIds:
-          question.type === QuestionType.ESSAY ? undefined : optionAnswers[question.id] ?? [],
-        textAnswer:
-          question.type === QuestionType.ESSAY ? textAnswers[question.id]?.trim() : undefined,
-      })),
+      answers: buildQuizSubmitAnswers(learnerQuestions, answerState),
     };
 
     try {
+      await flushNow();
       const response = await submitAttempt.mutateAsync(payload);
+      await clearSnapshot();
       setSubmitMessage(
         response.data.message ||
           'Your exam has been submitted successfully and is awaiting instructor review.',
@@ -438,11 +502,7 @@ export function ExamPlayer({
   }, [remainingSeconds, phase]);
 
   if (isHistoryPending || (phase === 'published' && isResultPending)) {
-    return (
-      <div className="flex min-h-[240px] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+    return <LearnerContentSkeleton />;
   }
 
   if (phase === 'submitted') {
@@ -480,7 +540,7 @@ export function ExamPlayer({
         ) : null}
 
         {publishedAttempts.length > 0 ? (
-          <div className="space-y-3 rounded-lg border p-4">
+          <div className="space-y-3 border-t border-slate-200 pt-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Your marks</h3>
               {bestPublishedAttemptId ? (
@@ -594,7 +654,7 @@ export function ExamPlayer({
                   Course Final Exam
                 </span>
               ) : null}
-              <h3 className="font-semibold text-foreground">{title}</h3>
+              <h3 className="font-semibold text-foreground">{isFinalExam ? 'Final exam' : 'Exam'}</h3>
               {description ? (
                 <p className="mt-1 text-sm text-muted-foreground">{description}</p>
               ) : null}
@@ -602,7 +662,24 @@ export function ExamPlayer({
           </div>
         </div>
 
-        <div className="grid gap-3 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2">
+        {examOutcome ? (
+          <LearnerAssessmentOutcomeBanner
+            kind="exam"
+            outcome={examOutcome}
+            courseSlug={courseSlug}
+            contentId={contentId}
+            attemptsRemaining={attemptsRemaining}
+            onRetry={
+              examOutcome === 'failed-retry'
+                ? () => {
+                    void handleStart();
+                  }
+                : undefined
+            }
+          />
+        ) : null}
+
+        <div className="grid gap-4 border-y border-slate-200 py-5 sm:grid-cols-2">
           <p className="text-sm">
             <span className="font-medium">Passing score:</span> {examMeta.passingScore}%
           </p>
@@ -631,7 +708,7 @@ export function ExamPlayer({
         </div>
 
         {publishedAttempts.length > 0 ? (
-          <div className="space-y-3 rounded-lg border p-4">
+          <div className="space-y-3 border-t border-slate-200 pt-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Your marks</h3>
               {!canStart && attemptsRemaining <= 0 ? (
@@ -688,7 +765,7 @@ export function ExamPlayer({
         ) : null}
 
         {instructions ? (
-          <div className="rounded-lg border px-4 py-3 text-sm text-muted-foreground">{instructions}</div>
+          <AssessmentRichText value={instructions} className="rounded-lg border px-4 py-3 text-muted-foreground" />
         ) : null}
 
         {attemptHistory?.inProgressAttemptId && !attemptBlockReason ? (
@@ -697,18 +774,9 @@ export function ExamPlayer({
           </p>
         ) : null}
 
-        {attemptBlockReason ? (
-          <div
-            className={cn(
-              'rounded-lg border px-5 py-4 text-sm',
-              hasPassedExam
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                : 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-100',
-            )}
-          >
-            <p className="font-semibold">
-              {hasPassedExam ? 'Exam completed' : 'Exam attempt unavailable'}
-            </p>
+        {attemptBlockReason && !examOutcome ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-950 dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-100">
+            <p className="font-semibold">Exam attempt unavailable</p>
             <p className="mt-1 leading-relaxed">{attemptBlockReason}</p>
           </div>
         ) : null}
@@ -742,62 +810,46 @@ export function ExamPlayer({
     );
   }
 
-  const selectedForCurrent = currentQuestion ? optionAnswers[currentQuestion.id] ?? [] : [];
-
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 px-4 py-3">
-        <p className="text-sm font-medium">
-          Question {currentIndex + 1} of {questions.length}
-        </p>
-        {remainingSeconds !== null ? (
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <Clock className="h-4 w-4" />
-            {formatDuration(remainingSeconds)}
-          </div>
-        ) : null}
-      </div>
+      <AssessmentProgress current={currentIndex + 1} total={questions.length}>
+          <AttemptSaveStatusBadge status={autosaveStatus} lastSavedAt={lastSavedAt} />
+          {remainingSeconds !== null ? (
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <Clock className="h-4 w-4" />
+              {formatDuration(remainingSeconds)}
+            </div>
+          ) : null}
+      </AssessmentProgress>
 
       {currentQuestion ? (
-        <div className="space-y-4">
+        <motion.div key={currentQuestion.id} initial={reduceMotion ? false : { opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2, ease: 'easeOut' }} className="space-y-6 py-2">
+          {currentQuestion.section && <div className="border-b pb-3 text-sm font-semibold text-muted-foreground">{currentQuestion.section.title}</div>}
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <p className="inline-flex items-center rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
               {currentQuestion.points} point{currentQuestion.points === 1 ? '' : 's'}
             </p>
-            <h3 className="mt-1 text-lg font-semibold">{currentQuestion.title}</h3>
-            {currentQuestion.instructions ? (
-              <p className="mt-2 text-sm text-muted-foreground">{currentQuestion.instructions}</p>
-            ) : null}
+            {currentQuestion.type === QuestionType.FILL_BLANKS ? (
+              currentQuestion.instructions ? (
+                <AssessmentRichText value={currentQuestion.instructions} className="mt-1 text-muted-foreground" />
+              ) : null
+            ) : (
+              <>
+                <h3 className="mt-2 text-xl font-semibold leading-relaxed text-slate-900">{currentQuestion.title}</h3>
+                {currentQuestion.instructions ? (
+                  <AssessmentRichText value={currentQuestion.instructions} className="mt-2 text-muted-foreground" />
+                ) : null}
+              </>
+            )}
           </div>
 
-          {currentQuestion.type === QuestionType.ESSAY ? (
-            <Textarea
-              value={textAnswers[currentQuestion.id] ?? ''}
-              onChange={(event) =>
-                setTextAnswers((current) => ({
-                  ...current,
-                  [currentQuestion.id]: event.target.value,
-                }))
-              }
-              placeholder="Write your answer here..."
-              rows={8}
-              disabled={submitAttempt.isPending}
-            />
-          ) : (
-            <div className="space-y-2">
-              {currentQuestion.options.map((option) => (
-                <OptionControl
-                  key={option.id}
-                  question={currentQuestion}
-                  optionId={option.id}
-                  checked={selectedForCurrent.includes(option.id)}
-                  onToggle={(checked) => handleOptionToggle(currentQuestion, option.id, checked)}
-                  disabled={submitAttempt.isPending}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+          <LearnerQuestionInput
+            question={currentQuestion as LearnerQuizQuestion}
+            state={answerState}
+            onStateChange={setAnswerState}
+            disabled={submitAttempt.isPending}
+          />
+        </motion.div>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
@@ -815,7 +867,7 @@ export function ExamPlayer({
           <Button
             type="button"
             onClick={() => setCurrentIndex((index) => Math.min(questions.length - 1, index + 1))}
-            disabled={submitAttempt.isPending}
+            disabled={!currentQuestionAnswered || submitAttempt.isPending}
           >
             Next
             <ChevronRight className="ml-1 h-4 w-4" />

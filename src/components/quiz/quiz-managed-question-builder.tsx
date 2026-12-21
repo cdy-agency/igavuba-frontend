@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import {
   DndContext,
   KeyboardSensor,
@@ -35,14 +35,9 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { ExamQuestionTypeSelect } from '@/components/quiz/exam-question-type-select';
+import { QuestionConfigAuthoring } from '@/components/quiz/question-config-authoring';
 import {
   useCreateQuizQuestion,
   useCreateQuizQuestionOption,
@@ -58,7 +53,15 @@ import {
   createEmptyDraftQuestion,
   getDefaultOptionsForType,
   nextOptionLabel,
+  questionOptionsChanged,
 } from '@/lib/quiz-utils';
+import { DeleteQuestionConfirmButton } from '@/components/quiz/delete-question-confirm-button';
+import {
+  countBlankMarkers,
+  defaultConfigForType,
+  defaultFillBlankStarter,
+  isOptionBasedType,
+} from '@/utils/question-utils';
 import { cn } from '@/lib/utils';
 
 interface QuizManagedQuestionBuilderProps {
@@ -89,7 +92,29 @@ function ManagedQuestionCard({
   const [explanation, setExplanation] = useState(question.explanation ?? '');
   const [points, setPoints] = useState(question.points);
   const [type, setType] = useState(question.type);
+  const [config, setConfig] = useState<Record<string, unknown>>(() => {
+    if (question.config && typeof question.config === 'object') {
+      return question.config as Record<string, unknown>;
+    }
+    return (defaultConfigForType(question.type) ?? {}) as Record<string, unknown>;
+  });
+  const [allowPartialCredit, setAllowPartialCredit] = useState(
+    question.allowPartialCredit ?? false,
+  );
   const [advancedOpen, setAdvancedOpen] = useState(Boolean(question.explanation));
+
+  useEffect(() => {
+    setTitle(displayTitle(question.title));
+    setExplanation(question.explanation ?? '');
+    setPoints(question.points);
+    setType(question.type);
+    setAllowPartialCredit(question.allowPartialCredit ?? false);
+    if (question.config && typeof question.config === 'object') {
+      setConfig(question.config as Record<string, unknown>);
+    } else {
+      setConfig((defaultConfigForType(question.type) ?? {}) as Record<string, unknown>);
+    }
+  }, [question.id]);
 
   const updateQuestion = useUpdateQuizQuestion(quizId, moduleId ?? undefined);
   const deleteQuestion = useDeleteQuizQuestion(quizId, moduleId ?? undefined);
@@ -98,45 +123,110 @@ function ManagedQuestionCard({
   const updateOption = useUpdateQuizQuestionOption(quizId, moduleId ?? undefined);
   const deleteOption = useDeleteQuizQuestionOption(quizId, moduleId ?? undefined);
 
-  const syncOptionsForType = async (nextType: QuestionType) => {
-    for (const option of question.options) {
-      await deleteOption.mutateAsync(option.id);
+  const syncOptionsForType = async (nextType: QuestionType, previousOptions: Question['options']) => {
+    if (previousOptions.length > 0) {
+      await Promise.all(previousOptions.map((option) => deleteOption.mutateAsync(option.id)));
     }
+
+    if (!isOptionBasedType(nextType)) return;
 
     const defaults = getDefaultOptionsForType(nextType);
-    for (let optionIndex = 0; optionIndex < defaults.length; optionIndex += 1) {
-      const option = defaults[optionIndex];
-      await createOption.mutateAsync({
-        questionId: question.id,
-        payload: {
-          text: option.text,
-          isCorrect: option.isCorrect,
-          order: optionIndex + 1,
-        },
-      });
-    }
+    await Promise.all(
+      defaults.map((option, optionIndex) =>
+        createOption.mutateAsync({
+          questionId: question.id,
+          payload: {
+            text: option.text,
+            isCorrect: option.isCorrect,
+            order: optionIndex + 1,
+          },
+        }),
+      ),
+    );
   };
 
-  const handleSaveMeta = async () => {
-    await updateQuestion.mutateAsync({
+  const handleSaveMeta = () => {
+    updateQuestion.mutate({
       questionId: question.id,
       payload: {
         title: title.trim() || 'Untitled question',
         explanation: explanation.trim() || undefined,
         points,
         type,
+        allowPartialCredit,
+        config,
       },
     });
   };
 
+  const [isTypeChanging, setIsTypeChanging] = useState(false);
+  const repairedFillBlankTypeRef = useRef(false);
+
   const handleTypeChange = async (nextType: QuestionType) => {
-    if (nextType === type) return;
+    if (nextType === type || isTypeChanging) return;
+    let nextConfig = defaultConfigForType(nextType) ?? {};
+    let nextTitle = title;
+    if (nextType === QuestionType.FILL_BLANKS && countBlankMarkers(title) === 0) {
+      const starter = defaultFillBlankStarter();
+      nextConfig = starter.config;
+      nextTitle = starter.title;
+      setTitle(nextTitle);
+    }
+    const previousOptions = question.options;
     setType(nextType);
-    await updateQuestion.mutateAsync({
+    setConfig(nextConfig);
+    setAllowPartialCredit(false);
+    setIsTypeChanging(true);
+    try {
+      await updateQuestion.mutateAsync({
+        questionId: question.id,
+        payload: {
+          type: nextType,
+          ...(nextType === QuestionType.FILL_BLANKS && countBlankMarkers(nextTitle) > 0
+            ? { title: nextTitle }
+            : {}),
+          config: nextConfig,
+          allowPartialCredit: false,
+        },
+      });
+      await syncOptionsForType(nextType, previousOptions);
+    } finally {
+      setIsTypeChanging(false);
+    }
+  };
+
+  const handleConfigSave = (
+    nextConfig: Record<string, unknown>,
+    nextPartial = allowPartialCredit,
+  ) => {
+    setConfig(nextConfig);
+    setAllowPartialCredit(nextPartial);
+    updateQuestion.mutate({
       questionId: question.id,
-      payload: { type: nextType },
+      payload: { config: nextConfig, allowPartialCredit: nextPartial },
     });
-    await syncOptionsForType(nextType);
+  };
+
+  const handleFillBlankPersist = ({
+    title: nextTitle,
+    config: nextConfig,
+    allowPartialCredit: nextPartial = allowPartialCredit,
+  }: {
+    title: string;
+    config: Record<string, unknown>;
+    allowPartialCredit?: boolean;
+  }) => {
+    setTitle(nextTitle);
+    setConfig(nextConfig);
+    setAllowPartialCredit(nextPartial);
+    updateQuestion.mutate({
+      questionId: question.id,
+      payload: {
+        title: nextTitle.trim() || 'Untitled question',
+        config: nextConfig,
+        allowPartialCredit: nextPartial,
+      },
+    });
   };
 
   const handleOptionCorrectChange = async (optionId: string, checked: boolean) => {
@@ -169,7 +259,13 @@ function ManagedQuestionCard({
       type,
       points,
       explanation: explanation.trim() || undefined,
+      allowPartialCredit,
+      config,
     });
+
+    if (!isOptionBasedType(type)) {
+      return;
+    }
 
     for (let optionIndex = 0; optionIndex < question.options.length; optionIndex += 1) {
       const option = question.options[optionIndex];
@@ -184,13 +280,24 @@ function ManagedQuestionCard({
     }
   };
 
-  const isBusy =
-    updateQuestion.isPending ||
+  const showOptions = isOptionBasedType(type);
+
+  useEffect(() => {
+    if (repairedFillBlankTypeRef.current) return;
+    if (type === QuestionType.FILL_BLANKS) return;
+    if (countBlankMarkers(question.title) === 0) return;
+    repairedFillBlankTypeRef.current = true;
+    void handleTypeChange(QuestionType.FILL_BLANKS);
+  }, [question.id, question.title, type]);
+
+  const isStructuralBusy =
+    isTypeChanging ||
     deleteQuestion.isPending ||
     createQuestion.isPending ||
     createOption.isPending ||
-    updateOption.isPending ||
     deleteOption.isPending;
+
+  const isBusy = isStructuralBusy || updateQuestion.isPending || updateOption.isPending;
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: question.id,
@@ -220,20 +327,14 @@ function ManagedQuestionCard({
           Q{index + 1}
         </span>
 
-        <Select
+        <ExamQuestionTypeSelect
           value={type}
-          onValueChange={(value) => void handleTypeChange(value as QuestionType)}
-          disabled={isBusy}
-        >
-          <SelectTrigger className="h-8 w-[150px] border-border/70 text-xs shadow-none">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={QuestionType.SINGLE_CHOICE}>Single Choice</SelectItem>
-            <SelectItem value={QuestionType.MULTIPLE_CHOICE}>Multiple Choice</SelectItem>
-            <SelectItem value={QuestionType.TRUE_FALSE}>True/False</SelectItem>
-          </SelectContent>
-        </Select>
+          allowManualTypes={false}
+          allowEssayTypes
+          allowFileUploadTypes
+          onValueChange={(value) => void handleTypeChange(value)}
+          disabled={isTypeChanging}
+        />
 
         <div className="flex items-center gap-1.5">
           <Input
@@ -242,7 +343,7 @@ function ManagedQuestionCard({
             value={points}
             disabled={isBusy}
             onChange={(event) => setPoints(Number(event.target.value) || 1)}
-            onBlur={() => void handleSaveMeta()}
+            onBlur={handleSaveMeta}
             className="h-8 w-14 border-0 bg-transparent px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
           />
           <span className="text-xs text-muted-foreground">Marks</span>
@@ -260,33 +361,46 @@ function ManagedQuestionCard({
           >
             <Copy className="h-3.5 w-3.5" />
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-destructive hover:text-destructive"
+          <DeleteQuestionConfirmButton
             disabled={isBusy}
-            onClick={async () => {
+            isPending={deleteQuestion.isPending}
+            questionLabel={title || question.title}
+            onConfirm={async () => {
               await deleteQuestion.mutateAsync(question.id);
               onDeleted();
             }}
-            aria-label="Delete question"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
+          />
         </div>
       </div>
 
       <div className="space-y-4 px-4 py-4">
-        <Input
-          value={title}
-          disabled={isBusy}
-          onChange={(event) => setTitle(event.target.value)}
-          onBlur={() => void handleSaveMeta()}
-          placeholder="Click to enter your question..."
-          className="h-auto rounded-none border-0 border-b border-transparent bg-transparent px-0 py-1 text-[15px] shadow-none focus-visible:border-primary/40 focus-visible:ring-0 focus-visible:ring-offset-0"
+        {type !== QuestionType.FILL_BLANKS ? (
+          <Input
+            value={title}
+            disabled={isBusy}
+            onChange={(event) => setTitle(event.target.value)}
+            onBlur={handleSaveMeta}
+            placeholder="Click to enter your question..."
+            className="h-auto rounded-none border-0 border-b border-transparent bg-transparent px-0 py-1 text-[15px] shadow-none focus-visible:border-primary/40 focus-visible:ring-0 focus-visible:ring-offset-0"
+          />
+        ) : null}
+
+        <QuestionConfigAuthoring
+          type={type}
+          title={title}
+          config={config}
+          allowPartialCredit={allowPartialCredit}
+          disabled={isTypeChanging}
+          onTitleChange={setTitle}
+          onTitleBlur={type === QuestionType.FILL_BLANKS ? undefined : handleSaveMeta}
+          onPersistFillBlank={handleFillBlankPersist}
+          onConfigChange={(next) => type === QuestionType.FILL_BLANKS ? setConfig(next) : handleConfigSave(next)}
+          onAllowPartialCreditChange={(next) => type === QuestionType.FILL_BLANKS ? setAllowPartialCredit(next) : handleConfigSave(config, next)}
         />
 
+        {showOptions && isTypeChanging ? (
+          <p role="status" className="px-2 py-3 text-sm text-muted-foreground">Updating answer options...</p>
+        ) : showOptions ? (
         <div className="space-y-2">
           {question.options.map((option) => {
             const isSingle =
@@ -376,6 +490,7 @@ function ManagedQuestionCard({
             </button>
           ) : null}
         </div>
+        ) : null}
 
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleTrigger asChild>
@@ -398,7 +513,7 @@ function ManagedQuestionCard({
               value={explanation}
               disabled={isBusy}
               onChange={(event) => setExplanation(event.target.value)}
-              onBlur={() => void handleSaveMeta()}
+              onBlur={handleSaveMeta}
               placeholder="Explain the correct answer (optional)"
               rows={3}
             />
@@ -427,7 +542,28 @@ export function QuizManagedQuestionBuilder({
   const [orderedQuestions, setOrderedQuestions] = useState<Question[]>(serverQuestions);
 
   useEffect(() => {
-    setOrderedQuestions(serverQuestions);
+    setOrderedQuestions((previous) => {
+      if (previous.length !== serverQuestions.length) {
+        return serverQuestions;
+      }
+      const previousIds = previous.map((item) => item.id).join('|');
+      const serverIds = serverQuestions.map((item) => item.id).join('|');
+      if (previousIds !== serverIds) {
+        return serverQuestions;
+      }
+      return serverQuestions.map((serverQuestion) => {
+        const local = previous.find((item) => item.id === serverQuestion.id);
+        if (!local) return serverQuestion;
+        if (
+          local.type !== serverQuestion.type ||
+          local.order !== serverQuestion.order ||
+          questionOptionsChanged(local.options, serverQuestion.options)
+        ) {
+          return serverQuestion;
+        }
+        return local;
+      });
+    });
   }, [serverQuestions]);
 
   const sensors = useSensors(
@@ -438,11 +574,19 @@ export function QuizManagedQuestionBuilder({
   const handleAddQuestion = useCallback(
     async (type: QuestionType = QuestionType.SINGLE_CHOICE) => {
       const draft = createEmptyDraftQuestion(type);
+      const fillStarter =
+        draft.type === QuestionType.FILL_BLANKS ? defaultFillBlankStarter() : null;
       const response = await createQuestion.mutateAsync({
-        title: 'Untitled question',
+        title: fillStarter?.title ?? 'Untitled question',
         type: draft.type,
         points: draft.points,
+        allowPartialCredit: draft.allowPartialCredit ?? false,
+        config: (fillStarter?.config ?? draft.config) as Record<string, unknown> | undefined,
       });
+
+      if (!isOptionBasedType(draft.type)) {
+        return;
+      }
 
       for (let index = 0; index < draft.options.length; index += 1) {
         const option = draft.options[index];

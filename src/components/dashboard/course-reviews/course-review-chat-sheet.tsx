@@ -46,6 +46,8 @@ interface CourseReviewChatSheetProps {
   ownerName?: string;
   revisionMode?: boolean;
   onResubmitted?: () => void;
+  /** When set, runs the exam-draft publication barrier before resubmitting. */
+  onProtectedResubmit?: () => void | Promise<void>;
 }
 
 function formatReviewDate(value: string) {
@@ -169,6 +171,7 @@ export function CourseReviewChatSheet({
   ownerName = 'Lecturer',
   revisionMode = false,
   onResubmitted,
+  onProtectedResubmit,
 }: CourseReviewChatSheetProps) {
   const shouldFetchInitial =
     !revisionMode &&
@@ -240,6 +243,11 @@ export function CourseReviewChatSheet({
   };
 
   const handleResubmit = () => {
+    if (onProtectedResubmit) {
+      void onProtectedResubmit();
+      return;
+    }
+
     const onSuccess = () => {
       onOpenChange(false);
       onResubmitted?.();

@@ -1,7 +1,8 @@
 'use client';
 
-import Link from 'next/link';
-import { ChevronRight, Eye, Loader2 } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   useAssignmentSubmissions,
@@ -11,34 +12,75 @@ import type { LecturerAssignmentSubmission } from '@/types/assignment-submission
 import { buildAssessmentsPath } from '@/lib/course-builder-navigation';
 import { AssignmentSubmissionStatus } from '@/types/assignment.types';
 import {
-  DashboardActionGroup,
-  DashboardActionIconButton,
-} from '@/components/dashboard/dashboard-action-icon-button';
+  AssessmentGradingWorkspace,
+  GradingWorkspaceBreadcrumbs,
+  type GradingWorkspaceLearnerRow,
+} from '@/components/dashboard/assessments/assessment-grading-workspace';
+import { AssignmentSubmissionReview } from '@/components/dashboard/assignments/assignment-submission-review';
 
-function formatDate(value: string | null) {
-  if (!value) return '—';
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(value));
+function mapAssignmentRow(submission: LecturerAssignmentSubmission): GradingWorkspaceLearnerRow {
+  const needsGrading =
+    submission.status === AssignmentSubmissionStatus.SUBMITTED ||
+    (submission.status === AssignmentSubmissionStatus.GRADED &&
+      submission.publishedAt == null);
+  return {
+    id: submission.id,
+    name: submission.learner.name ?? submission.learner.email,
+    email: submission.learner.email,
+    submittedAt: submission.submittedAt,
+    scorePercent:
+      submission.score !== null && submission.score !== undefined
+        ? submission.score
+        : null,
+    passed: submission.passed,
+    statusLabel:
+      submission.status === AssignmentSubmissionStatus.PUBLISHED
+        ? 'Published'
+        : submission.status === AssignmentSubmissionStatus.GRADED
+          ? 'Graded'
+          : submission.status === AssignmentSubmissionStatus.SUBMITTED
+            ? 'Submitted'
+            : submission.status,
+    ungradedCount: submission.status === AssignmentSubmissionStatus.SUBMITTED ? 1 : 0,
+    needsGrading,
+    isPublished: submission.status === AssignmentSubmissionStatus.PUBLISHED,
+    gradingMode: 'manual',
+  };
 }
 
-function statusLabel(status: string) {
-  if (status === AssignmentSubmissionStatus.PUBLISHED) return 'Published';
-  if (status === AssignmentSubmissionStatus.GRADED) return 'Graded';
-  if (status === AssignmentSubmissionStatus.SUBMITTED) return 'Submitted';
-  return status;
-}
-
-export function AssignmentSubmissionsList({ assignmentId }: { assignmentId: string }) {
+export function AssignmentSubmissionsList({
+  assignmentId,
+  initialSubmissionId,
+}: {
+  assignmentId: string;
+  initialSubmissionId?: string;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { data, isPending } = useAssignmentSubmissions(assignmentId, Boolean(assignmentId));
   const publishAll = usePublishAllAssignmentResults(assignmentId);
 
   const submissions = data?.submissions ?? [];
+  const rows = useMemo(() => submissions.map(mapAssignmentRow), [submissions]);
   const gradedCount = submissions.filter(
-    (entry: LecturerAssignmentSubmission) =>
-      entry.status === AssignmentSubmissionStatus.GRADED,
+    (entry: LecturerAssignmentSubmission) => entry.status === AssignmentSubmissionStatus.GRADED,
   ).length;
+
+  const selectedId =
+    searchParams.get('submission') ?? initialSubmissionId ?? (rows[0]?.id ?? null);
+
+  const selectSubmission = (id: string) => {
+    const next = new URLSearchParams(searchParams.toString());
+    next.set('submission', id);
+    router.replace(`${pathname}?${next.toString()}`);
+  };
+
+  useEffect(() => {
+    if (!submissions.length || searchParams.get('submission') || initialSubmissionId) return;
+    selectSubmission(submissions[0]!.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seed first selection once
+  }, [submissions.length]);
 
   if (isPending) {
     return (
@@ -49,97 +91,40 @@ export function AssignmentSubmissionsList({ assignmentId }: { assignmentId: stri
   }
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-3 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Link href={buildAssessmentsPath('assignments')} className="hover:text-foreground">
-            Assessments
-          </Link>
-          <ChevronRight className="h-4 w-4" />
-          <span className="font-medium text-foreground">Assignments</span>
-          <ChevronRight className="h-4 w-4" />
-          <span className="font-medium text-foreground">Submissions</span>
-        </div>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-              {data?.assignment.title ?? 'Assignment Submissions'}
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Review learner submissions, grade work, and publish results.
-            </p>
-          </div>
-          {gradedCount > 0 ? (
-            <Button
-              type="button"
-              onClick={() => publishAll.mutate()}
-              disabled={publishAll.isPending}
-            >
-              {publishAll.isPending ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : null}
-              Publish All Graded ({gradedCount})
-            </Button>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-        {submissions.length === 0 ? (
-          <div className="px-6 py-12 text-center text-sm text-muted-foreground">
-            No submissions yet.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="border-b bg-muted/30 text-left">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Student</th>
-                  <th className="px-4 py-3 font-medium">Submitted</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Score</th>
-                  <th className="px-4 py-3 font-medium">Published</th>
-                  <th className="px-4 py-3 font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {submissions.map((submission: LecturerAssignmentSubmission) => (
-                  <tr key={submission.id} className="border-b last:border-b-0">
-                    <td className="px-4 py-3">
-                      <p className="font-medium">
-                        {submission.learner.name ?? submission.learner.email}
-                      </p>
-                      <p className="text-xs text-muted-foreground">{submission.learner.email}</p>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {formatDate(submission.submittedAt)}
-                    </td>
-                    <td className="px-4 py-3">{statusLabel(submission.status)}</td>
-                    <td className="px-4 py-3">
-                      {submission.score !== null && submission.score !== undefined
-                        ? submission.score
-                        : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {formatDate(submission.publishedAt)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <DashboardActionGroup className="justify-end">
-                        <DashboardActionIconButton
-                          label="Review submission"
-                          icon={Eye}
-                          variant="primary"
-                          href={`/dashboard/assignments/${assignmentId}/submissions/${submission.id}`}
-                        />
-                      </DashboardActionGroup>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+    <AssessmentGradingWorkspace
+      title={data?.assignment.title ?? 'Assignment submissions'}
+      breadcrumbs={
+        <GradingWorkspaceBreadcrumbs
+          items={[
+            { label: 'Assessments', href: buildAssessmentsPath('assignments') },
+            { label: 'Assignments', href: buildAssessmentsPath('assignments') },
+            { label: 'Submissions' },
+          ]}
+        />
+      }
+      rows={rows}
+      selectedId={selectedId}
+      onSelectId={selectSubmission}
+      publishAction={
+        gradedCount > 0 ? (
+          <Button type="button" onClick={() => publishAll.mutate()} disabled={publishAll.isPending}>
+            {publishAll.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : null}
+            Publish all graded ({gradedCount})
+          </Button>
+        ) : null
+      }
+      detail={
+        selectedId ? (
+          <AssignmentSubmissionReview
+            assignmentId={assignmentId}
+            submissionId={selectedId}
+            embedded
+            highlightUngraded
+          />
+        ) : null
+      }
+    />
   );
 }

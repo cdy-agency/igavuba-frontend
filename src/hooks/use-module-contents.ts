@@ -185,7 +185,6 @@ export function useReorderModuleContents(moduleId: string) {
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'Unable to reorder lessons.'));
-      invalidateModuleContentQueries(queryClient, moduleId);
     },
   });
 }
@@ -203,6 +202,7 @@ export function useUpdateTextContent(moduleId: string) {
     }) => updateTextContent(contentId, payload),
     onSuccess: () => {
       invalidateModuleContentQueries(queryClient, moduleId);
+      queryClient.invalidateQueries({ queryKey: courseQueryKeys.all });
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'Unable to update lesson.'));

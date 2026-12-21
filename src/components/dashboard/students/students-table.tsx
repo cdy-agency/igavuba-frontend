@@ -3,12 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import {
-  AlertTriangle,
-  Ban,
-  CheckCircle2,
-  Clock,
-  Eye,
-  Loader2,
   MapPin,
   Shield,
 } from 'lucide-react';
@@ -17,17 +11,18 @@ import { StudentRowActionsMenu } from '@/components/dashboard/students/student-r
 import {
   ModernFilterSelect,
   ModernPersonCell,
-  ModernStatusBadge,
+  DashboardSortHeader,
+  DashboardStatus,
+  DashboardTableSkeleton,
+  DashboardTableSurface,
   ModernTable,
   ModernTableBody,
   ModernTableCell,
   ModernTableEmpty,
-  ModernTableHead,
-  ModernTableHeaderCell,
   ModernTableRow,
-  ModernTableShell,
   ModernTableToolbar,
 } from '@/components/dashboard/shared/modern-table';
+import { useDashboardTableSort } from '@/hooks/use-dashboard-table-sort';
 import {
   formatDetailDate,
   PersonDetailModal,
@@ -49,13 +44,15 @@ function getStudentStatusTone(status: UserStatus): 'success' | 'warning' | 'info
   return 'neutral';
 }
 
-function getStudentStatusIcon(status: UserStatus) {
-  if (status === UserStatus.ACTIVE) return CheckCircle2;
-  if (status === UserStatus.PENDING) return Eye;
-  if (status === UserStatus.SUSPENDED) return Clock;
-  if (status === UserStatus.BANNED) return Ban;
-  return AlertTriangle;
-}
+const STUDENT_SORT = {
+  student: (row: StudentListItem) => row.name || row.email,
+  department: (row: StudentListItem) => row.department?.name,
+  status: (row: StudentListItem) => getUserStatusLabel(row.status),
+  courses: (row: StudentListItem) => row.coursesCount,
+  joined: (row: StudentListItem) => Date.parse(row.createdAt),
+};
+const EMPTY_STUDENTS: StudentListItem[] = [];
+const EMPTY_DEPARTMENTS: Department[] = [];
 
 export function StudentsTable() {
   const { isAuthenticated } = useAuth();
@@ -67,7 +64,7 @@ export function StudentsTable() {
   const [selectedStudent, setSelectedStudent] = useState<StudentListItem | null>(null);
 
   const { data: departmentData } = useDepartmentsList(undefined, isAuthenticated);
-  const departments: Department[] = departmentData?.data ?? [];
+  const departments: Department[] = departmentData?.data ?? EMPTY_DEPARTMENTS;
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearchq(searchInput.trim()), 300);
@@ -97,7 +94,8 @@ export function StudentsTable() {
     error,
     refetch,
   } = useStudentsList(queryParams, isAuthenticated);
-  const students: StudentListItem[] = studentsData ?? [];
+  const students: StudentListItem[] = studentsData ?? EMPTY_STUDENTS;
+  const { sortedRows, sort, toggleSort } = useDashboardTableSort(students, STUDENT_SORT);
 
   const departmentOptions = useMemo(
     () => [
@@ -117,8 +115,9 @@ export function StudentsTable() {
 
   return (
     <>
-      <ModernTableShell>
+      <div className="space-y-4">
         <ModernTableToolbar
+          className="border-0 px-0 py-0"
           searchValue={searchInput}
           onSearchChange={setSearchInput}
           searchPlaceholder="Search by name, email, or student ID..."
@@ -141,18 +140,19 @@ export function StudentsTable() {
                 options={[
                   { value: 'all', label: 'All statuses' },
                   { value: UserStatus.ACTIVE, label: 'Active' },
-                  { value: UserStatus.INACTIVE, label: 'Suspended' },
+                  { value: UserStatus.INACTIVE, label: 'Inactive' },
                   { value: UserStatus.PENDING, label: 'Pending' },
+                  { value: UserStatus.SUSPENDED, label: 'Suspended' },
+                  { value: UserStatus.BANNED, label: 'Banned' },
                 ]}
               />
             </>
           }
         />
 
+        <DashboardTableSurface>
         {isLoading ? (
-          <div className="flex min-h-[240px] items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          </div>
+          <DashboardTableSkeleton headers={['Student', 'Department', 'Status', 'Courses', 'Joined', 'Actions']} />
         ) : isError ? (
           <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 px-6 text-center">
             <p className="text-sm text-muted-foreground">
@@ -166,16 +166,16 @@ export function StudentsTable() {
           <ModernTableEmpty message="No students found." />
         ) : (
           <ModernTable>
-            <ModernTableHead>
-              <ModernTableHeaderCell>Student</ModernTableHeaderCell>
-              <ModernTableHeaderCell>Department</ModernTableHeaderCell>
-              <ModernTableHeaderCell>Status</ModernTableHeaderCell>
-              <ModernTableHeaderCell>Courses</ModernTableHeaderCell>
-              <ModernTableHeaderCell>Joined</ModernTableHeaderCell>
-              <ModernTableHeaderCell className="text-right">Actions</ModernTableHeaderCell>
-            </ModernTableHead>
+            <thead className="text-left"><tr>
+              <DashboardSortHeader label="Student" columnKey="student" sort={sort} onSort={toggleSort} />
+              <DashboardSortHeader label="Department" columnKey="department" sort={sort} onSort={toggleSort} />
+              <DashboardSortHeader label="Status" columnKey="status" sort={sort} onSort={toggleSort} />
+              <DashboardSortHeader label="Courses" columnKey="courses" sort={sort} onSort={toggleSort} />
+              <DashboardSortHeader label="Joined" columnKey="joined" sort={sort} onSort={toggleSort} />
+              <th scope="col" className="text-right">Actions</th>
+            </tr></thead>
             <ModernTableBody>
-              {students.map((row) => (
+              {sortedRows.map((row) => (
                 <ModernTableRow key={row.id}>
                   <ModernTableCell>
                     <ModernPersonCell
@@ -194,10 +194,9 @@ export function StudentsTable() {
                     {row.department?.name ?? '—'}
                   </ModernTableCell>
                   <ModernTableCell>
-                    <ModernStatusBadge
+                    <DashboardStatus
                       label={getUserStatusLabel(row.status)}
                       tone={getStudentStatusTone(row.status)}
-                      icon={getStudentStatusIcon(row.status)}
                     />
                   </ModernTableCell>
                   <ModernTableCell>
@@ -225,7 +224,8 @@ export function StudentsTable() {
             </ModernTableBody>
           </ModernTable>
         )}
-      </ModernTableShell>
+        </DashboardTableSurface>
+      </div>
 
       <PersonDetailModal
         open={Boolean(selectedStudent)}
@@ -246,10 +246,9 @@ export function StudentsTable() {
         }
         statusBadge={
           selectedStudent ? (
-            <ModernStatusBadge
+            <DashboardStatus
               label={getUserStatusLabel(selectedStudent.status)}
               tone={getStudentStatusTone(selectedStudent.status)}
-              icon={getStudentStatusIcon(selectedStudent.status)}
             />
           ) : null
         }

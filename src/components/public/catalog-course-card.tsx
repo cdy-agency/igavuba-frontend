@@ -143,7 +143,7 @@ export function PublicCatalogCourseCard({
                 <Link href={`/courses/${course.slug}`} className="block w-full">
                   <button
                     type="button"
-                    className="w-full max-w-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+                    className="landing-btn-primary w-full max-w-full px-4 py-2.5"
                   >
                     Preview
                   </button>

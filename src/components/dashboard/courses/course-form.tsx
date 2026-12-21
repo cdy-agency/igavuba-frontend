@@ -346,6 +346,7 @@ export function CourseForm({ mode, course, readOnly = false, onSuccess, onCancel
                     content={field.value ?? ''}
                     onChange={field.onChange}
                     placeholder="Write the full course description..."
+                    toolbar="basic"
                     stickyToolbar={false}
                   />
                 )}

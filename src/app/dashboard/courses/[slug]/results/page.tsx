@@ -1,22 +1,8 @@
 'use client';
 
-import { useParams } from 'next/navigation';
-import { RoleGuard } from '@/guards/role-guard';
-import { UserRole } from '@/types/enum';
-import { CourseResultsPage } from '@/components/dashboard/course-results/course-results-page';
+import { redirect, useParams } from 'next/navigation';
 
-const COURSE_RESULTS_ROLES = [
-
-  UserRole.INSTITUTION_ADMIN,
-  UserRole.LECTURER,
-];
-
-export default function CourseResultsRoutePage() {
-  const params = useParams<{ slug: string }>();
-
-  return (
-    <RoleGuard allowedRoles={COURSE_RESULTS_ROLES}>
-      <CourseResultsPage courseSlug={params.slug} />
-    </RoleGuard>
-  );
+export default function LegacyCourseResultsPage() {
+  const { slug } = useParams<{ slug: string }>();
+  redirect(`/dashboard/grades/${encodeURIComponent(slug)}`);
 }

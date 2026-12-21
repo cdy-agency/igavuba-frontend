@@ -42,6 +42,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import TiptapEditor from '@/components/editor/TiptapEditor';
 import type { DraftQuestionValues } from '@/schema/question.schema';
 import { draftQuestionSchema } from '@/schema/question.schema';
 import { QuestionType } from '@/types/question';
@@ -51,6 +52,14 @@ import {
   createEmptyDraftQuestion,
   createClientId,
 } from '@/lib/quiz-utils';
+import { QuestionConfigAuthoring } from '@/components/quiz/question-config-authoring';
+import { ExamQuestionTypeSelect } from '@/components/quiz/exam-question-type-select';
+import {
+  isLongTextType,
+  isOptionBasedType,
+  questionTypeLabel,
+} from '@/utils/question-utils';
+import { DeleteQuestionConfirmButton } from '@/components/quiz/delete-question-confirm-button';
 import { cn } from '@/lib/utils';
 
 interface QuizQuestionBuilderProps {
@@ -122,24 +131,12 @@ function SortableQuestionCard({
           Q{index + 1}
         </span>
 
-        <Select
+        <ExamQuestionTypeSelect
           value={question.type}
-          onValueChange={(value) =>
-            onUpdate(applyQuestionTypeChange(question, value as QuestionType))
-          }
-        >
-          <SelectTrigger className="h-8 w-[150px] border-border/70 text-xs shadow-none">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={QuestionType.SINGLE_CHOICE}>Single Choice</SelectItem>
-            <SelectItem value={QuestionType.MULTIPLE_CHOICE}>Multiple Choice</SelectItem>
-            <SelectItem value={QuestionType.TRUE_FALSE}>True/False</SelectItem>
-            {allowEssayTypes ? (
-              <SelectItem value={QuestionType.ESSAY}>Essay</SelectItem>
-            ) : null}
-          </SelectContent>
-        </Select>
+          allowManualTypes={allowEssayTypes}
+          onValueChange={(value) => onUpdate(applyQuestionTypeChange(question, value))}
+          className="h-8 w-[180px] border-border/70 text-xs shadow-none"
+        />
 
         <div className="flex items-center gap-1.5">
           <Input
@@ -165,37 +162,57 @@ function SortableQuestionCard({
           >
             <Copy className="h-3.5 w-3.5" />
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-destructive hover:text-destructive"
-            onClick={onDelete}
-            aria-label="Delete question"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
+          <DeleteQuestionConfirmButton
+            questionLabel={question.title}
+            onConfirm={onDelete}
+          />
         </div>
       </div>
 
       <div className="space-y-4 px-4 py-4">
-        <Input
-          value={question.title}
-          onChange={(event) => onUpdate({ ...question, title: event.target.value })}
-          placeholder="Click to enter your question..."
-          className="h-auto rounded-none border-0 border-b border-transparent bg-transparent px-0 py-1 text-[15px] shadow-none focus-visible:border-primary/40 focus-visible:ring-0 focus-visible:ring-offset-0"
+        {question.type !== QuestionType.FILL_BLANKS ? (
+          <Input
+            value={question.title}
+            onChange={(event) => onUpdate({ ...question, title: event.target.value })}
+            placeholder="Click to enter your question..."
+            className="h-auto rounded-none border-0 border-b border-transparent bg-transparent px-0 py-1 text-[15px] shadow-none focus-visible:border-primary/40 focus-visible:ring-0 focus-visible:ring-offset-0"
+          />
+        ) : null}
+
+        <QuestionConfigAuthoring
+          type={question.type}
+          title={question.title}
+          config={(question.config as Record<string, unknown> | undefined) ?? {}}
+          allowPartialCredit={question.allowPartialCredit ?? false}
+          onTitleChange={(nextTitle) => onUpdate({ ...question, title: nextTitle })}
+          onPersistFillBlank={({ title: nextTitle, config, allowPartialCredit }) =>
+            onUpdate({
+              ...question,
+              title: nextTitle,
+              config,
+              allowPartialCredit: allowPartialCredit ?? question.allowPartialCredit,
+            })
+          }
+          onConfigChange={(config) => onUpdate({ ...question, config })}
+          onAllowPartialCreditChange={(allowPartialCredit) =>
+            onUpdate({ ...question, allowPartialCredit })
+          }
         />
 
-        {question.type === QuestionType.ESSAY ? (
-          <Textarea
-            value={question.instructions ?? ''}
-            onChange={(event) =>
-              onUpdate({ ...question, instructions: event.target.value })
-            }
+        {isLongTextType(question.type) ? (
+          <TiptapEditor
+            name={`draft-question-instructions-${question.clientId}`}
+            content={question.instructions ?? ''}
+            onChange={(value) => onUpdate({ ...question, instructions: value })}
             placeholder="Guidance for the essay response (optional)"
-            rows={3}
+            compact
+            toolbar="minimal"
+            allowInserts={false}
+            stickyToolbar={false}
           />
-        ) : (
+        ) : null}
+
+        {isOptionBasedType(question.type) ? (
           <div className="space-y-2">
             {question.options.map((option) => {
               const isSingle =
@@ -292,7 +309,7 @@ function SortableQuestionCard({
               </button>
             ) : null}
           </div>
-        )}
+        ) : null}
 
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleTrigger asChild>
@@ -461,14 +478,15 @@ export function mapDraftQuestionsToPayload(questions: DraftQuestionValues[]) {
     explanation: question.explanation?.trim() || undefined,
     points: question.points,
     order: index + 1,
-    options:
-      question.type === QuestionType.ESSAY
-        ? []
-        : question.options.map((option, optionIndex) => ({
-            text: option.text.trim(),
-            isCorrect: option.isCorrect,
-            order: optionIndex + 1,
-          })),
+    allowPartialCredit: question.allowPartialCredit ?? false,
+    config: question.config as Record<string, unknown> | undefined,
+    options: isOptionBasedType(question.type)
+      ? question.options.map((option, optionIndex) => ({
+          text: option.text.trim(),
+          isCorrect: option.isCorrect,
+          order: optionIndex + 1,
+        }))
+      : [],
   }));
 }
 

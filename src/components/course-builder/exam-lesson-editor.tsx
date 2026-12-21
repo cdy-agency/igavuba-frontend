@@ -16,6 +16,15 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useExamDetail, useUpdateExam } from '@/hooks/use-exam';
 import { useCourseDetail } from '@/hooks/use-courses';
+import { useAuth } from '@/lib/hooks/use-auth';
+import { useExamBuilderDraft } from '@/hooks/use-exam-builder-draft';
+import { ExamBuilderDraftProvider } from '@/contexts/exam-builder-draft-context';
+import { ExamDraftRecoveryBanner } from '@/components/exam/exam-draft-recovery-banner';
+import { useCourseBuilder } from '@/components/course-builder/course-builder-context';
+import { getRevisionExamCloneMappings } from '@/api/course-revision.api';
+import { readStashedExamCloneMappings } from '@/lib/exam-clone-mapping-session';
+import type { UpdateExamPayload } from '@/api/exam.api';
+import { applyRestoredExamMetaToForm } from '@/lib/exam-meta-payload.util';
 import type { ModuleContentItem } from '@/types/content';
 import {
   AssessmentAcademicRules,
@@ -56,6 +65,8 @@ export function ExamLessonEditor({
   readOnly = false,
 }: ExamLessonEditorProps) {
   const params = useParams<{ slug?: string }>();
+  const { user } = useAuth();
+  const { setBuilderSaveState } = useCourseBuilder();
   const { data: course } = useCourseDetail(params.slug ?? '', Boolean(params.slug));
   const examId = item.content.assessment?.exam?.id ?? null;
   const { data: exam, isPending } = useExamDetail(examId ?? '', Boolean(examId));
@@ -73,7 +84,57 @@ export function ExamLessonEditor({
     defaultAssessmentAcademicRules(),
   );
 
-  const updateExamMutation = useUpdateExam(examId ?? '', moduleId);
+  const updateExamMutation = useUpdateExam(examId ?? '', { silent: true, moduleId });
+  const examDraft = useExamBuilderDraft({
+    enabled: Boolean(examId && exam && user?.id && !readOnly),
+    userId: user?.id,
+    exam: exam ?? null,
+    standalone: false,
+    coursePublished: course?.status === CourseLifecycleStatus.PUBLISHED,
+    hasUnpublishedChanges: course?.hasUnpublishedChanges,
+    activeRevisionWorkspaceId: course?.activeRevisionWorkspaceId,
+    courseId: course?.id ?? null,
+    moduleId,
+    readOnly,
+    onStatusChange: (status, message) => {
+      setBuilderSaveState({
+        status: status === 'editing' ? 'pending' : status,
+        message: message ?? 'Exam draft',
+        isSaving: status === 'saving' || status === 'reconnecting' || status === 'stuck',
+      });
+    },
+  });
+
+  useEffect(() => {
+    if (!examDraft.enabled || !course?.id) return;
+    const apply = async () => {
+      const stashed = readStashedExamCloneMappings(course.id);
+      if (stashed.length) {
+        await examDraft.applyExamCloneMappings(stashed);
+        return;
+      }
+      if (course.hasUnpublishedChanges) {
+        const response = await getRevisionExamCloneMappings(course.id);
+        await examDraft.applyExamCloneMappings(response.data?.examCloneMappings ?? []);
+      }
+    };
+    void apply();
+  }, [
+    course?.hasUnpublishedChanges,
+    course?.id,
+    exam?.id,
+    examDraft,
+  ]);
+
+  const pushExamUpdate = async (payload: UpdateExamPayload, debounced = false) => {
+    if (examDraft.enabled) {
+      await examDraft.enqueueExamPatch(payload, { debounced });
+      return;
+    }
+    await updateExamMutation.mutateAsync(payload);
+  };
+  const hydratedExamIdRef = useRef<string | null>(null);
+  const savedMetaRef = useRef<string | null>(null);
   const lastSavedRulesRef = useRef<AssessmentAcademicRulesFormValues | null>(null);
   const [rulesSaveStatus, setRulesSaveStatus] = useState<AcademicRulesSaveStatus>('idle');
   const [pendingRules, setPendingRules] = useState<AssessmentAcademicRulesFormValues | null>(
@@ -83,6 +144,15 @@ export function ExamLessonEditor({
 
   useEffect(() => {
     if (!exam) return;
+    if (hydratedExamIdRef.current === exam.id) return;
+    hydratedExamIdRef.current = exam.id;
+    savedMetaRef.current = JSON.stringify({
+      title: exam.assessment.title.trim(),
+      description: (exam.assessment.description ?? '').trim(),
+      timeLimitMinutes: exam.timeLimitMinutes ? String(exam.timeLimitMinutes) : '',
+      availableFrom: toDatetimeLocalValue(exam.availableFrom),
+      availableTo: toDatetimeLocalValue(exam.availableTo),
+    });
     setTitle(exam.assessment.title);
     setDescription(exam.assessment.description ?? '');
     setTimeLimitMinutes(exam.timeLimitMinutes ? String(exam.timeLimitMinutes) : '');
@@ -103,21 +173,34 @@ export function ExamLessonEditor({
   }, [exam]);
 
   const persistExamMeta = async () => {
-    if (readOnly || !examId) return;
+    if (readOnly || !examId || !savedMetaRef.current) return;
     const error = getContentTitleError(title);
     setTitleError(error);
     if (error) return;
 
-    await updateExamMutation.mutateAsync({
+    const nextMeta = JSON.stringify({
       title: title.trim(),
-      description: description.trim() || undefined,
-      timeLimitMinutes: timeLimitMinutes ? Number(timeLimitMinutes) : null,
-      availableFrom: availableFrom ? new Date(availableFrom).toISOString() : null,
-      availableTo: availableTo ? new Date(availableTo).toISOString() : null,
-      isPublished: isVisible,
-      settings,
-      ...(lastSavedRulesRef.current ?? academicRules),
+      description: description.trim(),
+      timeLimitMinutes,
+      availableFrom,
+      availableTo,
     });
+    if (nextMeta === savedMetaRef.current) return;
+
+    await pushExamUpdate(
+      {
+        title: title.trim(),
+        description: description.trim() || undefined,
+        timeLimitMinutes: timeLimitMinutes ? Number(timeLimitMinutes) : null,
+        availableFrom: availableFrom ? new Date(availableFrom).toISOString() : null,
+        availableTo: availableTo ? new Date(availableTo).toISOString() : null,
+        isPublished: isVisible,
+        settings,
+        ...(lastSavedRulesRef.current ?? academicRules),
+      },
+      true,
+    );
+    savedMetaRef.current = nextMeta;
   };
 
   const persistAcademicRules = async (nextRules: AssessmentAcademicRulesFormValues) => {
@@ -129,7 +212,7 @@ export function ExamLessonEditor({
 
     setRulesSaveStatus('saving');
     try {
-      await updateExamMutation.mutateAsync(nextRules);
+      await pushExamUpdate(nextRules, false);
       lastSavedRulesRef.current = nextRules;
       setAcademicRules(nextRules);
       setRulesSaveStatus('saved');
@@ -210,7 +293,7 @@ export function ExamLessonEditor({
                     onChange={(visible) => {
                       if (readOnly) return;
                       setIsVisible(visible);
-                      void updateExamMutation.mutateAsync({ isPublished: visible });
+                      void pushExamUpdate({ isPublished: visible }, false);
                     }}
                   />
                 </LessonSettingsGroup>
@@ -272,7 +355,7 @@ export function ExamLessonEditor({
                           if (readOnly) return;
                           const next = { ...settings, [key]: checked };
                           setSettings(next);
-                          void updateExamMutation.mutateAsync({ settings: next });
+                          void pushExamUpdate({ settings: next }, false);
                         }}
                       />
                     </div>
@@ -297,7 +380,35 @@ export function ExamLessonEditor({
         </div>
       }
     >
-      <ExamManagedQuestionBuilder examId={examId} moduleId={moduleId} readOnly={readOnly} />
+      <ExamBuilderDraftProvider value={examDraft.enabled ? examDraft : null}>
+        <ExamDraftRecoveryBanner
+          recoveryAvailable={examDraft.recoveryAvailable}
+          saveStatus={examDraft.saveStatus}
+          saveStatusMessage={examDraft.saveStatusMessage}
+          pendingOperationCount={examDraft.pendingOperationCount}
+          onRetrySync={() => examDraft.retrySynchronization()}
+          onRestore={async () => {
+            const meta = await examDraft.restoreLocalDraft();
+            if (!meta) return;
+            applyRestoredExamMetaToForm(meta, {
+              setTitle,
+              setDescription,
+              setInstructions: () => undefined,
+              setPassingScore: (value) =>
+                setAcademicRules((rules) => ({ ...rules, passingScore: value })),
+              setMaxAttempts: (value) =>
+                setAcademicRules((rules) => ({ ...rules, maxAttempts: value })),
+              setTimeLimitMinutes,
+              setAvailableFrom,
+              setAvailableTo,
+              setSettings,
+              setIsPublished: setIsVisible,
+            });
+          }}
+          onDismiss={examDraft.dismissRecovery}
+        />
+        <ExamManagedQuestionBuilder examId={examId} moduleId={moduleId} readOnly={readOnly} />
+      </ExamBuilderDraftProvider>
       <AcademicRulesImpactDialog
         open={impactOpen}
         onOpenChange={(open) => {

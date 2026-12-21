@@ -1,5 +1,9 @@
 import { apiClient } from './api-client';
 import type {
+  AttemptAutosavePayload,
+  AttemptAutosaveResult,
+} from '@/types/attempt-autosave';
+import type {
   ExamAttemptMutationResponse,
   ExamAttemptStartPayload,
   ExamPublishedResult,
@@ -31,6 +35,19 @@ export async function startExamAttempt(examId: string, courseId?: string) {
   const response = await apiClient.post<ExamAttemptMutationResponse<ExamAttemptStartPayload>>(
     `/exams/${examId}/start`,
     {},
+    { params: courseId ? { courseId } : undefined },
+  );
+  return response.data;
+}
+
+export async function autosaveExamAttempt(
+  examId: string,
+  payload: AttemptAutosavePayload,
+  courseId?: string,
+) {
+  const response = await apiClient.post<ExamAttemptMutationResponse<AttemptAutosaveResult>>(
+    `/exams/${examId}/autosave`,
+    payload,
     { params: courseId ? { courseId } : undefined },
   );
   return response.data;
