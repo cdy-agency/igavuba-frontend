@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { MoreHorizontal, Pencil, Trash2, Users, type LucideIcon } from 'lucide-react';
+import { Eye, MoreHorizontal, Pencil, Trash2, Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -13,6 +13,7 @@ export function TableRowActions({
   onEdit,
   onDelete,
   submissionsHref,
+  previewHref,
   secondary = [],
 }: {
   editHref?: string | null;
@@ -20,6 +21,8 @@ export function TableRowActions({
   onDelete?: () => void;
   /** Primary grading/review entry (shown as its own icon, not hidden in the menu). */
   submissionsHref?: string | null;
+  /** Public catalog course page (opens in a new tab). */
+  previewHref?: string | null;
   secondary?: SecondaryAction[];
 }) {
   return (
@@ -64,6 +67,29 @@ export function TableRowActions({
               </Button>
             </TooltipTrigger>
             <TooltipContent>Submissions</TooltipContent>
+          </Tooltip>
+        ) : null}
+        {previewHref ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                asChild
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:bg-sky-50 hover:text-sky-700"
+              >
+                <Link
+                  href={previewHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Course preview"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <Eye className="h-4 w-4" />
+                </Link>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Course preview</TooltipContent>
           </Tooltip>
         ) : null}
         {secondary.length ? (

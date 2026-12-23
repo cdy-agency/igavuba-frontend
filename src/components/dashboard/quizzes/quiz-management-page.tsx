@@ -3,9 +3,8 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpen, ChevronRight, Plus, Search } from 'lucide-react';
+import { BookOpen, ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { DeleteDialog } from '@/components/dialog/delete-dialog';
 import { useDeleteQuiz } from '@/hooks/use-quiz';
 import { useQuizList } from '@/hooks/use-quiz-list';
@@ -13,7 +12,7 @@ import { useAuthReady } from '@/hooks/use-auth-ready';
 import type { QuizListItem } from '@/types/quiz';
 import { getApiErrorMessage } from '@/lib/auth';
 import { toast } from '@/lib/toast';
-import { DashboardSortHeader, DashboardTableSkeleton, DashboardTableSurface } from '@/components/dashboard/shared/modern-table';
+import { DashboardSortHeader, DashboardTableSkeleton, DashboardTableSurface, ModernTableToolbar } from '@/components/dashboard/shared/modern-table';
 import { useDashboardTableSort } from '@/hooks/use-dashboard-table-sort';
 import { TableRowActions } from '@/components/dashboard/shared/table-row-actions';
 import { buildCourseBuilderContentPath } from '@/lib/course-builder-navigation';
@@ -84,18 +83,22 @@ export function QuizManagementPage({ embedded = false }: { embedded?: boolean })
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="relative w-full sm:w-72">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search quizzes..."
-          className="h-9 bg-background pl-9 text-sm shadow-none"
-        />
-      </div>
-      {embedded ? <Button asChild size="sm" className="h-9"><Link href="/dashboard/courses"><Plus className="mr-1.5 h-4 w-4" />Add Quiz</Link></Button> : null}
-      </div>
+      <ModernTableToolbar
+        className="rounded-xl border border-border/80 bg-card px-4 shadow-sm"
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search quizzes..."
+        actions={
+          embedded ? (
+            <Button asChild size="sm" className="h-9">
+              <Link href="/dashboard/courses">
+                <Plus className="mr-1.5 h-4 w-4" />
+                Add Quiz
+              </Link>
+            </Button>
+          ) : null
+        }
+      />
 
       <DashboardTableSurface>
         {isPending ? (

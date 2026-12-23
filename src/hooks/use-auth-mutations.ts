@@ -15,6 +15,12 @@ export function useLoginMutation() {
   });
 }
 
+export function useGoogleLoginMutation() {
+  return useMutation({
+    mutationFn: authApi.loginWithGoogle,
+  });
+}
+
 export function useVerifyEmailMutation() {
   return useMutation({
     mutationFn: authApi.verifyEmail,

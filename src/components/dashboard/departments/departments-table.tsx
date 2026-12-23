@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { MoveRight, Search } from 'lucide-react';
+import { MoveRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DepartmentIcon } from '@/components/dashboard/departments/department-icon';
 import { EditDepartmentModal } from '@/components/dashboard/departments/edit-department-modal';
@@ -19,7 +18,7 @@ import { getApiErrorMessage } from '@/lib/auth';
 import { toast } from '@/lib/toast';
 import type { Department } from '@/types/department.types';
 import { UserRole } from '@/types/enum';
-import { DashboardSortHeader, DashboardTableSkeleton, DashboardTableSurface, ModernTablePagination } from '@/components/dashboard/shared/modern-table';
+import { DashboardSortHeader, DashboardTableSkeleton, DashboardTableSurface, ModernTablePagination, ModernTableToolbar } from '@/components/dashboard/shared/modern-table';
 import { TableRowActions } from '@/components/dashboard/shared/table-row-actions';
 import type { DashboardSortState } from '@/lib/dashboard-table-sort';
 import type { ListDepartmentsQuery } from '@/types/department.types';
@@ -121,26 +120,22 @@ export function DepartmentsTable() {
   return (
     <>
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative w-full max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Search departments..."
-              aria-label="Search departments"
-              className="h-9 bg-background pl-9 text-sm shadow-none"
-            />
-          </div>
-          {canManage && selectedIds.length > 0 ? (
-            <Button variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
-              Delete all selected
-            </Button>
-          ) : null}
-        </div>
+        <ModernTableToolbar
+          className="rounded-xl border border-border/80 bg-card shadow-sm"
+          searchValue={searchInput}
+          onSearchChange={setSearchInput}
+          searchPlaceholder="Search departments..."
+          actions={
+            canManage && selectedIds.length > 0 ? (
+              <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
+                Delete all selected
+              </Button>
+            ) : null
+          }
+        />
 
         <DashboardTableSurface>
-          {isPending || isFetching ? (
+          {isPending || (isFetching && departments.length === 0) ? (
             <DashboardTableSkeleton headers={[...(canManage ? ['Select'] : []), 'Name', ...(isSuperAdmin ? ['Institution'] : []), 'Lecturers', 'Courses', 'Created', ...(canAssignCourses ? ['Actions'] : [])]} />
           ) : isError ? (
             <div className="space-y-3 px-6 py-12 text-center text-sm text-muted-foreground">

@@ -2,10 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import {
-  MapPin,
-  Shield,
-} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StudentRowActionsMenu } from '@/components/dashboard/students/student-row-actions-menu';
 import {
@@ -120,20 +116,18 @@ export function StudentsTable() {
           className="border-0 px-0 py-0"
           searchValue={searchInput}
           onSearchChange={setSearchInput}
-          searchPlaceholder="Search by name, email, or student ID..."
+          searchPlaceholder="Name, email, or student ID"
           filterCount={filterCount}
           onClearFilters={clearFilters}
           filters={
             <>
               <ModernFilterSelect
-                icon={MapPin}
                 label="Department"
                 value={departmentFilter}
                 onValueChange={setDepartmentFilter}
                 options={departmentOptions}
               />
               <ModernFilterSelect
-                icon={Shield}
                 label="Status"
                 value={statusFilter}
                 onValueChange={setStatusFilter}

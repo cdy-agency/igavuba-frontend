@@ -73,9 +73,11 @@ function FormSection({
 export function InviteLecturerModal({
   open,
   onOpenChange,
+  institutionId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  institutionId?: string;
 }) {
   const inviteLecturer = useInviteLecturer();
   const { data } = useDepartmentsList(undefined, open);
@@ -100,6 +102,7 @@ export function InviteLecturerModal({
     await inviteLecturer.mutateAsync({
       email: values.email,
       departmentId: values.departmentId || undefined,
+      ...(institutionId ? { institutionId } : {}),
     });
     onOpenChange(false);
   };

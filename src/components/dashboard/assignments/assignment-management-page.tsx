@@ -2,11 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { DashboardSortHeader, DashboardTableSkeleton, DashboardTableSurface } from '@/components/dashboard/shared/modern-table';
+import { DashboardSortHeader, DashboardTableSkeleton, DashboardTableSurface, ModernTableToolbar } from '@/components/dashboard/shared/modern-table';
 import { useDashboardTableSort } from '@/hooks/use-dashboard-table-sort';
-import { Input } from '@/components/ui/input';
 import { DeleteDialog } from '@/components/dialog/delete-dialog';
 import { useDeleteAssignment } from '@/hooks/use-assignment';
 import { useAssignmentList } from '@/hooks/use-assignment-list';
@@ -99,18 +98,22 @@ export function AssignmentManagementPage({ embedded = false }: { embedded?: bool
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="relative w-full sm:w-72">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search assignments..."
-          className="h-9 bg-background pl-9 text-sm shadow-none"
-        />
-      </div>
-      {embedded ? <Button asChild size="sm" className="h-9"><Link href="/dashboard/courses"><Plus className="mr-1.5 h-4 w-4" />Add Assignment</Link></Button> : null}
-      </div>
+      <ModernTableToolbar
+        className="rounded-xl border border-border/80 bg-card px-4 shadow-sm"
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search assignments..."
+        actions={
+          embedded ? (
+            <Button asChild size="sm" className="h-9">
+              <Link href="/dashboard/courses">
+                <Plus className="mr-1.5 h-4 w-4" />
+                Add Assignment
+              </Link>
+            </Button>
+          ) : null
+        }
+      />
 
       <DashboardTableSurface>
         {isPending ? (

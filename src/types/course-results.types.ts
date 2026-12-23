@@ -5,6 +5,7 @@ export interface GradebookCourse {
   title: string;
   slug: string;
   shortDescription: string | null;
+  thumbnail: string | null;
   status: string;
   level: string | null;
   updatedAt: string;

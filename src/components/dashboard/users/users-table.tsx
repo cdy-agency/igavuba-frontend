@@ -9,9 +9,6 @@ import {
   Clock,
   Eye,
   MoreHorizontal,
-  Shield,
-  UserCheck,
-  Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +20,11 @@ import {
 import { StatusSwitchCell } from '@/components/data-table/status-switch-cell';
 import { DataTableSortSelect } from '@/components/data-table/data-table-sort-select';
 import {
+  DashboardLearnerType,
+  DashboardSortHeader,
+  DashboardStatus,
+  DashboardTableSkeleton,
+  DashboardTableSurface,
   ModernFilterSelect,
   ModernPersonCell,
   ModernStatusBadge,
@@ -30,19 +32,18 @@ import {
   ModernTableBody,
   ModernTableCell,
   ModernTableEmpty,
-  ModernTableHead,
-  ModernTableHeaderCell,
   ModernTablePagination,
   ModernTableRow,
-  ModernTableShell,
   ModernTableToolbar,
 } from '@/components/dashboard/shared/modern-table';
+import type { DashboardSortState } from '@/lib/dashboard-table-sort';
+import { getApiErrorMessage } from '@/lib/auth';
+import type { UserSortValue } from '@/lib/user-table-sort';
 import {
   formatDetailDate,
   PersonDetailModal,
   VerifiedBadge,
 } from '@/components/dashboard/shared/person-detail-modal';
-import { DashboardTableLoadingSkeleton } from '@/components/dashboard/shared/dashboard-skeletons';
 import { useUsersList, useUpdateUserActive } from '@/hooks/use-admin-tables';
 import type { UserListItem } from '@/types/admin';
 import { UserRole, UserStatus } from '@/types/enum';
@@ -53,6 +54,8 @@ import {
   USER_SORT_OPTIONS,
 } from '@/lib/user-table-sort';
 import { useDashboard } from '@/contexts/dashboard-context';
+import { useSearchParams } from 'next/navigation';
+import { isUsersReadOnlyViewer } from '@/lib/user-invite-permissions';
 
 const PAGE_SIZE = 10;
 
@@ -121,34 +124,88 @@ function RoleBadge({ role }: { role: UserRole }) {
   );
 }
 
-function LearnerTypeBadge({ learnerType }: { learnerType?: 'internal' | 'public' | null }) {
-  if (!learnerType) return <span className="text-muted-foreground">—</span>;
-  return (
-    <ModernStatusBadge
-      label={learnerType === 'internal' ? 'Internal' : 'Public'}
-      tone={learnerType === 'internal' ? 'info' : 'warning'}
-    />
-  );
+type UserColumnSortKey = 'name' | 'role' | 'status' | 'createdAt' | 'institutionName';
+
+function parseUserSort(sort: string): DashboardSortState<UserColumnSortKey> {
+  const [key, direction] = sort.split(':');
+  if (!key || (direction !== 'asc' && direction !== 'desc')) {
+    return { key: 'name', direction: 'asc' };
+  }
+  return { key: key as UserColumnSortKey, direction };
 }
+
+function nextUserSortValue(current: string, key: UserColumnSortKey): UserSortValue {
+  const parsed = parseUserSort(current);
+  const direction =
+    parsed?.key === key && parsed.direction === 'asc' ? 'desc' : 'asc';
+  return `${key}:${direction}` as UserSortValue;
+}
+
+const TABLE_HEADERS_INSTITUTION = [
+  'User',
+  'Role',
+  'Type',
+  'Status',
+  'Joined',
+  'Active',
+  'Actions',
+];
+const TABLE_HEADERS_SUPER_ADMIN = [
+  'User',
+  'Role',
+  'Type',
+  'Institution',
+  'Status',
+  'Joined',
+  'Active',
+  'Actions',
+];
+
+const LECTURER_ROLE_FILTERS = [
+  { value: 'all', label: 'All learners' },
+  { value: UserRole.LEARNER, label: 'Learner' },
+];
+
+const DATA_MANAGER_ROLE_FILTERS = [
+  { value: 'all', label: 'All learners' },
+  { value: UserRole.LEARNER, label: 'Learner' },
+];
 
 export function UsersTable() {
   const { role: viewerRole } = useDashboard();
+  const searchParams = useSearchParams();
   const isInstitutionScoped = viewerRole === UserRole.INSTITUTION_ADMIN;
+  const isReadOnlyViewer = isUsersReadOnlyViewer(viewerRole);
+  const initialRole = searchParams.get('role');
 
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState('');
   const [searchq, setSearchq] = useState('');
-  const [roleFilter, setRoleFilter] = useState('all');
+  const [roleFilter, setRoleFilter] = useState(() => {
+    if (isUsersReadOnlyViewer(viewerRole)) {
+      return initialRole === UserRole.LEARNER ? UserRole.LEARNER : 'all';
+    }
+    if (initialRole && Object.values(UserRole).includes(initialRole as UserRole)) {
+      return initialRole;
+    }
+    return 'all';
+  });
   const [statusFilter, setStatusFilter] = useState('all');
   const [learnerTypeFilter, setLearnerTypeFilter] = useState('all');
   const [sort, setSort] = useState(DEFAULT_USER_SORT);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<UserListItem | null>(null);
 
-  const roleFilterOptions = isInstitutionScoped
-    ? INSTITUTION_ADMIN_ROLE_FILTERS
-    : SUPER_ADMIN_ROLE_FILTERS;
-  const sortOptions = isInstitutionScoped ? INSTITUTION_ADMIN_SORT_OPTIONS : USER_SORT_OPTIONS;
+  const roleFilterOptions = isReadOnlyViewer
+    ? viewerRole === UserRole.LECTURER
+      ? LECTURER_ROLE_FILTERS
+      : DATA_MANAGER_ROLE_FILTERS
+    : isInstitutionScoped
+      ? INSTITUTION_ADMIN_ROLE_FILTERS
+      : SUPER_ADMIN_ROLE_FILTERS;
+  const sortOptions = isInstitutionScoped || isReadOnlyViewer
+    ? INSTITUTION_ADMIN_SORT_OPTIONS
+    : USER_SORT_OPTIONS;
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -182,10 +239,28 @@ export function UsersTable() {
     [page, searchq, roleFilter, statusFilter, learnerTypeFilter, sort],
   );
 
-  const { data, isPending, isFetching } = useUsersList(queryParams);
+  const {
+    data,
+    isPending,
+    isFetching,
+    isError,
+    error,
+    refetch,
+  } = useUsersList(queryParams);
   const updateActive = useUpdateUserActive();
   const users: UserListItem[] = data?.data ?? [];
   const pagination = data?.pagination;
+  const headerSort = parseUserSort(sort);
+  const tableHeaders = isReadOnlyViewer
+    ? TABLE_HEADERS_INSTITUTION.filter((header) => header !== 'Active')
+    : isInstitutionScoped
+      ? TABLE_HEADERS_INSTITUTION
+      : TABLE_HEADERS_SUPER_ADMIN;
+
+  const toggleColumnSort = (key: UserColumnSortKey) => {
+    setSort(nextUserSortValue(sort, key));
+    setPage(1);
+  };
 
   const clearFilters = () => {
     setRoleFilter('all');
@@ -196,8 +271,9 @@ export function UsersTable() {
 
   return (
     <>
-      <ModernTableShell>
+      <div className="space-y-4">
         <ModernTableToolbar
+          className="border-0 px-0 py-0"
           searchValue={searchInput}
           onSearchChange={setSearchInput}
           searchPlaceholder="Search by name or email..."
@@ -206,7 +282,6 @@ export function UsersTable() {
           filters={
             <>
               <ModernFilterSelect
-                icon={Users}
                 label="Role"
                 value={roleFilter}
                 onValueChange={(value) => {
@@ -216,7 +291,6 @@ export function UsersTable() {
                 options={roleFilterOptions}
               />
               <ModernFilterSelect
-                icon={UserCheck}
                 label="Type"
                 value={learnerTypeFilter}
                 onValueChange={(value) => {
@@ -230,7 +304,6 @@ export function UsersTable() {
                 ]}
               />
               <ModernFilterSelect
-                icon={Shield}
                 label="Status"
                 value={statusFilter}
                 onValueChange={(value) => {
@@ -260,111 +333,150 @@ export function UsersTable() {
           }
         />
 
-        {isPending || isFetching ? (
-          <DashboardTableLoadingSkeleton
-            columnCount={isInstitutionScoped ? 7 : 8}
-            rowCount={4}
-            showPagination={false}
-          />
-        ) : users.length === 0 ? (
-          <ModernTableEmpty message="No users found." />
-        ) : (
-          <ModernTable>
-            <ModernTableHead>
-              <ModernTableHeaderCell>User</ModernTableHeaderCell>
-              <ModernTableHeaderCell>Role</ModernTableHeaderCell>
-              <ModernTableHeaderCell>Type</ModernTableHeaderCell>
-              {!isInstitutionScoped ? (
-                <ModernTableHeaderCell>Institution</ModernTableHeaderCell>
-              ) : null}
-              <ModernTableHeaderCell>Status</ModernTableHeaderCell>
-              <ModernTableHeaderCell>Joined</ModernTableHeaderCell>
-              <ModernTableHeaderCell>Active</ModernTableHeaderCell>
-              <ModernTableHeaderCell className="text-right">Actions</ModernTableHeaderCell>
-            </ModernTableHead>
-            <ModernTableBody>
-              {users.map((row) => (
-                <ModernTableRow key={row.id}>
-                  <ModernTableCell>
-                    <ModernPersonCell
-                      name={row.name}
-                      email={row.email}
-                      profileImage={row.profileImage}
-                      subtitle={`${ROLE_SHORT_LABEL[row.role]}${row.institution?.name ? ` · ${row.institution.name}` : ''}`}
-                      onClick={() => setSelectedUser(row)}
-                    />
-                  </ModernTableCell>
-                  <ModernTableCell>
-                    <RoleBadge role={row.role} />
-                  </ModernTableCell>
-                  <ModernTableCell>
-                    <LearnerTypeBadge learnerType={row.learnerType} />
-                  </ModernTableCell>
+        <DashboardTableSurface>
+          {isPending || (isFetching && users.length === 0) ? (
+            <DashboardTableSkeleton headers={tableHeaders} />
+          ) : isError ? (
+            <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 px-6 text-center">
+              <p className="text-sm text-muted-foreground">
+                {getApiErrorMessage(error, 'Unable to load users.')}
+              </p>
+              <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>
+                Try again
+              </Button>
+            </div>
+          ) : users.length === 0 ? (
+            <ModernTableEmpty message="No users found." />
+          ) : (
+            <ModernTable>
+              <thead className="text-left">
+                <tr>
+                  <DashboardSortHeader
+                    label="User"
+                    columnKey="name"
+                    sort={headerSort}
+                    onSort={toggleColumnSort}
+                  />
+                  <DashboardSortHeader
+                    label="Role"
+                    columnKey="role"
+                    sort={headerSort}
+                    onSort={toggleColumnSort}
+                  />
+                  <th scope="col">Type</th>
                   {!isInstitutionScoped ? (
-                    <ModernTableCell className="text-muted-foreground">
-                      {row.institution?.name ?? '—'}
-                    </ModernTableCell>
+                    <DashboardSortHeader
+                      label="Institution"
+                      columnKey="institutionName"
+                      sort={headerSort}
+                      onSort={toggleColumnSort}
+                    />
                   ) : null}
-                  <ModernTableCell>
-                    <ModernStatusBadge
-                      label={getUserStatusLabel(row.status)}
-                      tone={getUserStatusTone(row.status)}
-                      icon={getUserStatusIcon(row.status)}
-                    />
-                  </ModernTableCell>
-                  <ModernTableCell className="whitespace-nowrap text-muted-foreground">
-                    {format(new Date(row.createdAt), 'MMM d, yyyy')}
-                  </ModernTableCell>
-                  <ModernTableCell
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <StatusSwitchCell
-                      checked={isUserActiveStatus(row.status)}
-                      disabled={!canToggleUser(row, viewerRole)}
-                      isPending={pendingId === row.id}
-                      onCheckedChange={(active) => {
-                        setPendingId(row.id);
-                        updateActive.mutate(
-                          { id: row.id, active },
-                          { onSettled: () => setPendingId(null) },
-                        );
-                      }}
-                    />
-                  </ModernTableCell>
-                  <ModernTableCell
-                    className="text-right"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8">
-                          <MoreHorizontal className="h-4 w-4" />
-                          <span className="sr-only">Open menu</span>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => setSelectedUser(row)}>
-                          View details
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </ModernTableCell>
-                </ModernTableRow>
-              ))}
-            </ModernTableBody>
-          </ModernTable>
-        )}
+                  <DashboardSortHeader
+                    label="Status"
+                    columnKey="status"
+                    sort={headerSort}
+                    onSort={toggleColumnSort}
+                  />
+                  <DashboardSortHeader
+                    label="Joined"
+                    columnKey="createdAt"
+                    sort={headerSort}
+                    onSort={toggleColumnSort}
+                  />
+                  {!isReadOnlyViewer ? <th scope="col">Active</th> : null}
+                  <th scope="col" className="text-right">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <ModernTableBody>
+                {users.map((row) => (
+                  <ModernTableRow key={row.id}>
+                    <ModernTableCell>
+                      <ModernPersonCell
+                        name={row.name}
+                        email={row.email}
+                        profileImage={row.profileImage}
+                        subtitle={`${ROLE_SHORT_LABEL[row.role]}${row.institution?.name ? ` · ${row.institution.name}` : ''}`}
+                        onClick={() => setSelectedUser(row)}
+                      />
+                    </ModernTableCell>
+                    <ModernTableCell>
+                      <RoleBadge role={row.role} />
+                    </ModernTableCell>
+                    <ModernTableCell>
+                      {row.learnerType ? (
+                        <DashboardLearnerType internal={row.learnerType === 'internal'} />
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </ModernTableCell>
+                    {!isInstitutionScoped ? (
+                      <ModernTableCell className="text-muted-foreground">
+                        {row.institution?.name ?? '—'}
+                      </ModernTableCell>
+                    ) : null}
+                    <ModernTableCell>
+                      <DashboardStatus
+                        label={getUserStatusLabel(row.status)}
+                        tone={getUserStatusTone(row.status)}
+                      />
+                    </ModernTableCell>
+                    <ModernTableCell className="whitespace-nowrap text-muted-foreground">
+                      {format(new Date(row.createdAt), 'MMM d, yyyy')}
+                    </ModernTableCell>
+                    {!isReadOnlyViewer ? (
+                      <ModernTableCell onClick={(event) => event.stopPropagation()}>
+                        <StatusSwitchCell
+                          checked={isUserActiveStatus(row.status)}
+                          disabled={!canToggleUser(row, viewerRole)}
+                          isPending={pendingId === row.id}
+                          onCheckedChange={(active) => {
+                            setPendingId(row.id);
+                            updateActive.mutate(
+                              { id: row.id, active },
+                              { onSettled: () => setPendingId(null) },
+                            );
+                          }}
+                        />
+                      </ModernTableCell>
+                    ) : null}
+                    <ModernTableCell
+                      className="text-right"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" variant="ghost" size="icon" className="h-8 w-8">
+                            <MoreHorizontal className="h-4 w-4" />
+                            <span className="sr-only">Open menu</span>
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => setSelectedUser(row)}>
+                            View details
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </ModernTableCell>
+                  </ModernTableRow>
+                ))}
+              </ModernTableBody>
+            </ModernTable>
+          )}
 
-        {pagination && pagination.totalPages > 1 ? (
-          <ModernTablePagination
-            page={pagination.page}
-            totalPages={pagination.totalPages}
-            total={pagination.total}
-            limit={pagination.limit}
-            onPageChange={setPage}
-          />
-        ) : null}
-      </ModernTableShell>
+          {pagination ? (
+            <ModernTablePagination
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              limit={pagination.limit}
+              onPageChange={setPage}
+            />
+          ) : null}
+        </DashboardTableSurface>
+      </div>
 
       <PersonDetailModal
         open={Boolean(selectedUser)}

@@ -3,6 +3,10 @@ export interface LoginDto {
   password: string;
 }
 
+export interface GoogleAuthDto {
+  credential: string;
+}
+
 export interface SignupDto {
   name: string;
   email: string;

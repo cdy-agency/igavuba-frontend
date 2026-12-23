@@ -45,6 +45,7 @@ export interface StudentDetail extends StudentListItem {
 }
 
 export interface InviteStudentPayload {
+  institutionId?: string;
   firstName: string;
   lastName: string;
   email: string;

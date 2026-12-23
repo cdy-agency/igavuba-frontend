@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Loader2, Play, Upload } from 'lucide-react';
+import { Play, Upload } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/page-header';
 import { RoleGuard } from '@/guards/role-guard';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +25,10 @@ import {
   DashboardActionIconButton,
 } from '@/components/dashboard/dashboard-action-icon-button';
 import { useState } from 'react';
+import {
+  DashboardTableSkeleton,
+  DashboardTableSurface,
+} from '@/components/dashboard/shared/modern-table';
 
 function formatDate(value: string | null) {
   if (!value) return '—';
@@ -52,9 +56,12 @@ function StudentPaymentsPanel() {
 
   if (!authReady || isPending) {
     return (
-      <div className="flex min-h-[12rem] items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-      </div>
+      <DashboardTableSurface className="rounded-xl border border-border/80 bg-card shadow-sm">
+        <DashboardTableSkeleton
+          headers={['Course', 'Amount', 'Status', 'Submitted', 'Actions']}
+          rows={5}
+        />
+      </DashboardTableSurface>
     );
   }
 

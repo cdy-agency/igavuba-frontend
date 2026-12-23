@@ -17,6 +17,49 @@ export async function listUsers(
   return response.data;
 }
 
+export async function inviteStaffUser(payload: {
+  email: string;
+  role: 'DATA_MANAGER';
+  institutionId?: string;
+}) {
+  const response = await apiClient.post<{ success: boolean; message: string }>(
+    '/users/staff/invite',
+    payload,
+  );
+  return response.data;
+}
+
+export interface ActivateStaffUserResponse {
+  success: boolean;
+  message: string;
+  data: {
+    accessToken: string;
+    refreshToken: string;
+    user: {
+      id: string;
+      email: string;
+      name: string;
+      status: string;
+      role: string;
+    };
+    institution: { id: string; name: string };
+  };
+}
+
+export async function activateStaffUser(payload: {
+  token: string;
+  firstName: string;
+  lastName: string;
+  password: string;
+  phoneNumber?: string;
+}) {
+  const response = await apiClient.post<ActivateStaffUserResponse>(
+    '/users/staff/activate',
+    payload,
+  );
+  return response.data;
+}
+
 export async function updateUserActive(id: string, active: boolean) {
   const response = await apiClient.patch<UpdateUserActiveResponse>(
     `/users/${id}/active`,

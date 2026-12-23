@@ -48,9 +48,7 @@ export const CANONICAL_NAV_ORDER = [
   '/dashboard/coupons',
   '/dashboard/payments',
   '/certificate/builder',
-  '/dashboard/lecturers',
   '/dashboard/users',
-  '/dashboard/students',
   // '/dashboard/reports',
   // '/dashboard/analytics',
   '/dashboard/live-sessions',
@@ -170,20 +168,6 @@ export const navigationConfig: NavigationItem[] = [
     roles: [UserRole.INSTITUTION_ADMIN, UserRole.LECTURER, UserRole.LEARNER],
     section: 'main',
   },
-  {
-    title: 'Lecturers',
-    href: '/dashboard/lecturers',
-    icon: GraduationCap,
-    roles: [UserRole.INSTITUTION_ADMIN],
-    section: 'main',
-  },
-  {
-    title: 'Students',
-    href: '/dashboard/students',
-    icon: Users,
-    roles: [UserRole.LECTURER, UserRole.DATA_MANAGER],
-    section: 'main',
-  },
   // {
   //   title: 'Reports',
   //   href: '/dashboard/reports',
@@ -249,7 +233,13 @@ export const navigationConfig: NavigationItem[] = [
     title: 'Users',
     href: '/dashboard/users',
     icon: Users,
-    roles: [UserRole.SUPER_ADMIN, UserRole.INSTITUTION_ADMIN, UserRole.SUPPORT_AGENT],
+    roles: [
+      UserRole.SUPER_ADMIN,
+      UserRole.INSTITUTION_ADMIN,
+      UserRole.SUPPORT_AGENT,
+      UserRole.LECTURER,
+      UserRole.DATA_MANAGER,
+    ],
     section: 'main',
   },
   {
@@ -283,6 +273,7 @@ export const navigationConfig: NavigationItem[] = [
 ];
 
 export const NAVIGATION_CHILD_ROUTES: Record<string, string[]> = {
+  '/dashboard/users': ['/dashboard/students', '/dashboard/lecturers'],
   '/dashboard/assessments': [
     '/dashboard/quizzes',
     '/dashboard/exams',

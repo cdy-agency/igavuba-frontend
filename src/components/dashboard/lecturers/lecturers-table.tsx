@@ -20,7 +20,7 @@ import {
   useUpdateLecturerStatus,
 } from '@/hooks/use-lecturers';
 import { CoursesPaginationFooter } from '@/components/dashboard/courses/courses-pagination-footer';
-import { DashboardTableLoadingSkeleton } from '@/components/dashboard/shared/dashboard-skeletons';
+import { DashboardTableSkeleton } from '@/components/dashboard/shared/modern-table';
 import { useDashboard } from '@/contexts/dashboard-context';
 import type { LecturerListItem } from '@/types/lecturer.types';
 import { UserRole, UserStatus } from '@/types/enum';
@@ -104,11 +104,13 @@ export function LecturersTable() {
 
       <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
         {showInitialSkeleton ? (
-          <DashboardTableLoadingSkeleton
-            columnCount={columnCount}
-            rowCount={5}
-            showPagination={false}
-            showToolbar={false}
+          <DashboardTableSkeleton
+            headers={
+              canManage
+                ? ['Name', 'Department', 'Status', 'Courses', 'Created', 'Active', 'Actions']
+                : ['Name', 'Department', 'Status', 'Courses', 'Created', 'Actions']
+            }
+            rows={5}
           />
         ) : lecturers.length === 0 ? (
           <div className="px-6 py-12 text-center text-sm text-muted-foreground">

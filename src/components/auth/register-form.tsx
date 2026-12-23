@@ -22,6 +22,7 @@ import { GUEST_ROUTES } from '@/lib/routes';
 import type { SignupFormData } from '@/types';
 import { signupSchema } from '@/types';
 import { cn } from '@/lib/utils';
+import { GoogleSignInSection } from '@/components/auth/google-sign-in-section';
 
 export function RegisterForm() {
   const router = useRouter();
@@ -61,6 +62,8 @@ export function RegisterForm() {
         title="Create your account"
         description="Join the platform and start learning from trusted institutions."
       />
+
+      <GoogleSignInSection mode="register" />
 
       <form onSubmit={onSubmit} className="space-y-5">
         <div className="space-y-2.5">

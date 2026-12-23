@@ -3,11 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BarChart3, CircleHelp, Search } from 'lucide-react';
+import { BarChart3, CircleHelp } from 'lucide-react';
 import { RoleGuard } from '@/guards/role-guard';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { DashboardSortHeader, DashboardStatus, DashboardTableSkeleton, DashboardTableSurface, ModernTablePagination } from '@/components/dashboard/shared/modern-table';
+import { DashboardSortHeader, DashboardStatus, DashboardTableSkeleton, DashboardTableSurface, ModernTablePagination, ModernTableToolbar } from '@/components/dashboard/shared/modern-table';
+import { CourseThumbnail } from '@/components/dashboard/courses/course-thumbnail';
 import { TableRowActions } from '@/components/dashboard/shared/table-row-actions';
 import { useGradebookSummary } from '@/hooks/use-course-results';
 import type { GradebookCourse, GradebookSortKey } from '@/types/course-results.types';
@@ -46,12 +46,15 @@ function GradesHubContent() {
         {data ? <p className="mt-1 text-sm text-muted-foreground">{data.pagination.total} courses</p> : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="Search courses" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search courses..." className="h-9 bg-background pl-9 text-sm shadow-none" />
-        </div>
-      </div>
+      <ModernTableToolbar
+        className="rounded-xl border border-border/80 bg-card px-4 shadow-sm"
+        searchValue={search}
+        onSearchChange={(value) => {
+          setSearch(value);
+          setPage(1);
+        }}
+        searchPlaceholder="Search courses..."
+      />
 
       <DashboardTableSurface>
         {isPending || isPlaceholderData ? <DashboardTableSkeleton headers={HEADERS} /> : isError ? (
@@ -80,12 +83,30 @@ function GradesHubContent() {
                       if (event.defaultPrevented || window.getSelection()?.toString() || (event.target as HTMLElement).closest('a, button, [data-row-actions]')) return;
                       router.push(href);
                     }}>
-                      <td><Link href={href} className="font-medium hover:text-primary hover:underline">{course.title}</Link>{course.shortDescription ? <p className="mt-1 line-clamp-1 max-w-md text-xs text-muted-foreground">{course.shortDescription}</p> : null}</td>
+                      <td>
+                        <Link href={href} className="flex min-w-0 items-start gap-3">
+                          <CourseThumbnail
+                            thumbnail={course.thumbnail}
+                            title={course.title}
+                            size="list"
+                          />
+                          <span className="min-w-0">
+                            <span className="font-medium hover:text-primary hover:underline">{course.title}</span>
+                            {course.shortDescription ? (
+                              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                                {course.shortDescription}
+                              </p>
+                            ) : null}
+                          </span>
+                        </Link>
+                      </td>
                       <td><DashboardStatus label={course.status.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())} tone={course.status === 'PUBLISHED' ? 'success' : 'warning'} /></td>
                       <td className="text-muted-foreground">{course.level ? course.level.toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase()) : '-'}</td>
                       <td>{course.submissionCount === null ? <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" title="A shared assessment cannot be attributed to one course.">Unavailable <CircleHelp className="h-3.5 w-3.5" aria-label="A shared assessment cannot be attributed to one course" /></span> : <span className="font-medium tabular-nums">{course.submissionCount}</span>}</td>
                       <td className="whitespace-nowrap text-muted-foreground">{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(course.updatedAt))}</td>
-                      <td data-row-actions><TableRowActions secondary={[{ label: 'View results', href, icon: BarChart3 }]} /></td>
+                      <td data-row-actions>
+                        <TableRowActions secondary={[{ label: 'View results', href, icon: BarChart3 }]} />
+                      </td>
                     </tr>
                   );
                 })}
@@ -93,9 +114,16 @@ function GradesHubContent() {
             </table>
           </div>
         )}
+        {data && !isError && !isPlaceholderData ? (
+          <ModernTablePagination
+            page={data.pagination.page}
+            totalPages={data.pagination.totalPages}
+            total={data.pagination.total}
+            limit={data.pagination.limit}
+            onPageChange={setPage}
+          />
+        ) : null}
       </DashboardTableSurface>
-
-      {data && !isError && !isPlaceholderData ? <ModernTablePagination page={data.pagination.page} totalPages={data.pagination.totalPages} total={data.pagination.total} limit={data.pagination.limit} onPageChange={setPage} /> : null}
     </div>
   );
 }

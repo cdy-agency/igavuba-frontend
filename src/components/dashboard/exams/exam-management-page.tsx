@@ -2,11 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { DashboardSortHeader, DashboardTableSkeleton, DashboardTableSurface } from '@/components/dashboard/shared/modern-table';
+import { DashboardSortHeader, DashboardTableSkeleton, DashboardTableSurface, ModernTableToolbar } from '@/components/dashboard/shared/modern-table';
 import { useDashboardTableSort } from '@/hooks/use-dashboard-table-sort';
-import { Input } from '@/components/ui/input';
 import { DeleteDialog } from '@/components/dialog/delete-dialog';
 import { useDeleteExam } from '@/hooks/use-exam';
 import { useExamList } from '@/hooks/use-exam-list';
@@ -104,18 +103,22 @@ export function ExamManagementPage({ embedded = false }: { embedded?: boolean })
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="relative w-full sm:w-72">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search exams..."
-          className="h-9 bg-background pl-9 text-sm shadow-none"
-        />
-      </div>
-      {embedded ? <Button asChild size="sm" className="h-9"><Link href={buildExamBuilderPath()}><Plus className="mr-1.5 h-4 w-4" />Add Exam</Link></Button> : null}
-      </div>
+      <ModernTableToolbar
+        className="rounded-xl border border-border/80 bg-card px-4 shadow-sm"
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search exams..."
+        actions={
+          embedded ? (
+            <Button asChild size="sm" className="h-9">
+              <Link href={buildExamBuilderPath()}>
+                <Plus className="mr-1.5 h-4 w-4" />
+                Add Exam
+              </Link>
+            </Button>
+          ) : null
+        }
+      />
 
       <DashboardTableSurface>
         {isPending ? (

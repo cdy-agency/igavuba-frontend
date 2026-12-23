@@ -85,9 +85,11 @@ function FormSection({
 export function InviteStudentModal({
   open,
   onOpenChange,
+  institutionId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  institutionId?: string;
 }) {
   const inviteStudent = useInviteStudent();
   const { data } = useDepartmentsList(undefined, open);
@@ -124,6 +126,7 @@ export function InviteStudentModal({
       phoneNumber: values.phoneNumber?.trim() || undefined,
       program: values.program?.trim() || undefined,
       level: values.level === undefined ? undefined : Number(values.level),
+      ...(institutionId ? { institutionId } : {}),
     });
     onOpenChange(false);
   };

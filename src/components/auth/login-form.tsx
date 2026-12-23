@@ -23,6 +23,7 @@ import { GUEST_ROUTES, PROTECTED_ROUTES } from '@/lib/routes';
 import type { LoginFormData } from '@/types';
 import { loginSchema } from '@/types';
 import { cn } from '@/lib/utils';
+import { GoogleSignInSection } from '@/components/auth/google-sign-in-section';
 
 export function LoginForm() {
   const router = useRouter();
@@ -69,6 +70,8 @@ export function LoginForm() {
         title="Sign in to your account"
         description="Continue learning with your enrolled courses and certificates."
       />
+
+      <GoogleSignInSection mode="login" />
 
       {searchParams.get('reset') === 'success' ? (
         <div className="mb-6 flex gap-3 rounded border border-primary/30 bg-primary/10 p-4 text-sm text-link">
