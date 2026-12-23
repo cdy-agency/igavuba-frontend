@@ -59,6 +59,8 @@ interface BuilderHeaderProps {
   feedbackBadgeCount?: number | null;
   feedbackBadgeTone?: CourseReviewFeedbackBadgeTone;
   showResubmit?: boolean;
+  canDiscardRevision?: boolean;
+  onDiscardRevision?: () => void;
 }
 
 export function BuilderHeader({
@@ -88,6 +90,8 @@ export function BuilderHeader({
   feedbackBadgeCount = null,
   feedbackBadgeTone = 'action',
   showResubmit = false,
+  canDiscardRevision = false,
+  onDiscardRevision,
 }: BuilderHeaderProps) {
   const statusLabel = getCourseLifecycleLabel(course.status).toUpperCase();
 
@@ -554,7 +558,7 @@ export function BuilderHeader({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem asChild>
-              <Link href={`/dashboard/courses/${course.slug}/results`}>
+              <Link href={`/dashboard/grades/${encodeURIComponent(course.slug)}`}>
                 <BarChart3 className="mr-2 h-4 w-4" />
                 View results
               </Link>
@@ -565,6 +569,21 @@ export function BuilderHeader({
                 Edit course details
               </Link>
             </DropdownMenuItem>
+            {canDiscardRevision && onDiscardRevision ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  disabled={isActionPending}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    onDiscardRevision();
+                  }}
+                >
+                  Discard draft changes
+                </DropdownMenuItem>
+              </>
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <Link href="/dashboard/courses">Back to courses</Link>

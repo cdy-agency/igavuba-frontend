@@ -8,9 +8,6 @@ import {
   CheckCircle2,
   Clock,
   Eye,
-  Loader2,
-  MapPin,
-  Shield,
   Upload,
   UserPlus,
 } from 'lucide-react';
@@ -34,6 +31,7 @@ import {
   ModernTableRow,
   ModernTableShell,
   ModernTableToolbar,
+  DashboardTableSkeleton,
 } from '@/components/dashboard/shared/modern-table';
 import {
   formatDetailDate,
@@ -147,26 +145,32 @@ export function EnrollmentsTable() {
     setDepartmentFilter('all');
   };
 
+  const tableHeaders = useMemo(
+    () =>
+      canManage
+        ? ['Student', 'Department', 'Status', 'Courses', 'Joined', 'Active', 'Actions']
+        : ['Student', 'Department', 'Status', 'Courses', 'Joined', 'Actions'],
+    [canManage],
+  );
+
   return (
     <>
       <ModernTableShell>
         <ModernTableToolbar
           searchValue={searchInput}
           onSearchChange={setSearchInput}
-          searchPlaceholder="Search by name, email, or student ID..."
+          searchPlaceholder="Name, email, or student ID"
           filterCount={filterCount}
           onClearFilters={clearFilters}
           filters={
             <>
               <ModernFilterSelect
-                icon={MapPin}
                 label="Department"
                 value={departmentFilter}
                 onValueChange={setDepartmentFilter}
                 options={departmentOptions}
               />
               <ModernFilterSelect
-                icon={Shield}
                 label="Status"
                 value={statusFilter}
                 onValueChange={setStatusFilter}
@@ -207,9 +211,7 @@ export function EnrollmentsTable() {
         />
 
         {isLoading ? (
-          <div className="flex min-h-[240px] items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          </div>
+          <DashboardTableSkeleton headers={tableHeaders} rows={7} />
         ) : isError ? (
           <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 px-6 text-center">
             <p className="text-sm text-muted-foreground">

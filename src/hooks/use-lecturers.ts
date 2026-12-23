@@ -60,6 +60,7 @@ export function useInviteLecturer() {
     onSuccess: (response) => {
       toast.success(response.message || 'Invitation sent successfully');
       queryClient.invalidateQueries({ queryKey: ['lecturers'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'Unable to send invitation.'));

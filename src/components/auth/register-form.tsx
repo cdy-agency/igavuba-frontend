@@ -22,6 +22,7 @@ import { GUEST_ROUTES } from '@/lib/routes';
 import type { SignupFormData } from '@/types';
 import { signupSchema } from '@/types';
 import { cn } from '@/lib/utils';
+import { GoogleSignInSection } from '@/components/auth/google-sign-in-section';
 
 export function RegisterForm() {
   const router = useRouter();
@@ -62,8 +63,10 @@ export function RegisterForm() {
         description="Join the platform and start learning from trusted institutions."
       />
 
-      <form onSubmit={onSubmit} className="space-y-4">
-        <div className="space-y-2">
+      <GoogleSignInSection mode="register" />
+
+      <form onSubmit={onSubmit} className="space-y-5">
+        <div className="space-y-2.5">
           <Label htmlFor="name" className="auth-label">
             Full name
           </Label>
@@ -82,7 +85,7 @@ export function RegisterForm() {
           ) : null}
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <Label htmlFor="email" className="auth-label">
             Email address
           </Label>
@@ -102,7 +105,7 @@ export function RegisterForm() {
           ) : null}
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <Label htmlFor="phoneNumber" className="auth-label">
             Phone number
           </Label>
@@ -122,7 +125,7 @@ export function RegisterForm() {
           ) : null}
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <Label htmlFor="password" className="auth-label">
             Password
           </Label>
@@ -133,13 +136,13 @@ export function RegisterForm() {
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
               placeholder="Create a password"
-              className={cn(authInputClassName, 'pr-11')}
+              className={cn(authInputClassName, 'pr-12')}
               {...form.register('password')}
             />
             <button
               type="button"
               onClick={() => setShowPassword((value) => !value)}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-panel-muted transition-colors hover:text-white"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-panel-muted transition-colors hover:text-white"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -150,7 +153,7 @@ export function RegisterForm() {
           ) : null}
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <Label htmlFor="confirmPassword" className="auth-label">
             Confirm password
           </Label>
@@ -161,13 +164,13 @@ export function RegisterForm() {
               type={showConfirmPassword ? 'text' : 'password'}
               autoComplete="new-password"
               placeholder="Re-enter your password"
-              className={cn(authInputClassName, 'pr-11')}
+              className={cn(authInputClassName, 'pr-12')}
               {...form.register('confirmPassword')}
             />
             <button
               type="button"
               onClick={() => setShowConfirmPassword((value) => !value)}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-panel-muted transition-colors hover:text-white"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-panel-muted transition-colors hover:text-white"
               aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
             >
               {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -178,7 +181,7 @@ export function RegisterForm() {
           ) : null}
         </div>
 
-        <Button type="submit" className="auth-btn-primary group mt-2" disabled={signupMutation.isPending}>
+        <Button type="submit" className="auth-btn-primary group !h-12 mt-4" disabled={signupMutation.isPending}>
           {signupMutation.isPending ? (
             <div className="flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin" />

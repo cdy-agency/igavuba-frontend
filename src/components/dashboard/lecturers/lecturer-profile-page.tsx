@@ -49,7 +49,7 @@ export function LecturerProfilePage({ lecturerId }: { lecturerId: string }) {
     <div className="space-y-4">
       <div className="space-y-3 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Link href="/dashboard/lecturers" className="hover:text-foreground">
+          <Link href="/dashboard/users?role=LECTURER" className="hover:text-foreground">
             Lecturers
           </Link>
           <ChevronRight className="h-4 w-4" />
@@ -170,7 +170,7 @@ export function LecturerProfilePage({ lecturerId }: { lecturerId: string }) {
         <DashboardActionIconButton
           label="Back to lecturers"
           icon={ArrowLeft}
-          href="/dashboard/lecturers"
+          href="/dashboard/users?role=LECTURER"
         />
       </div>
     </div>

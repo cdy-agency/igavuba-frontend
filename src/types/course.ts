@@ -95,6 +95,7 @@ export interface Course {
   discountLabel?: string | null;
   status: CourseLifecycleStatus;
   hasUnpublishedChanges?: boolean;
+  activeRevisionWorkspaceId?: string | null;
   revisionStatus?: import('./course-revision').CourseRevisionStatus | null;
   publishedAt?: string | null;
   institutionId: string;

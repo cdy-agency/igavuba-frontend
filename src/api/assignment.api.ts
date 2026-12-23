@@ -200,6 +200,26 @@ export async function listAssignmentSubmissions(assignmentId: string) {
 
 
 
+export async function getAssignmentSubmissionCounts(assignmentIds: string[]) {
+
+  if (assignmentIds.length === 0) {
+
+    return { success: true, message: '', data: { counts: {} as Record<string, number> } };
+
+  }
+
+  const response = await apiClient.get<
+
+    AssignmentMutationResponse<{ counts: Record<string, number> }>
+
+  >(`/assignments/submission-counts/summary?ids=${encodeURIComponent(assignmentIds.join(','))}`);
+
+  return response.data;
+
+}
+
+
+
 export async function getAssignmentSubmission(submissionId: string) {
 
   const response = await apiClient.get<

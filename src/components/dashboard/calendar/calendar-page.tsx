@@ -1,80 +1,107 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
-  addMonths,
   endOfMonth,
   format,
   isSameDay,
   startOfMonth,
   startOfToday,
 } from 'date-fns';
-import { Loader2 } from 'lucide-react';
 import { RoleGuard } from '@/guards/role-guard';
 import { EventDetailModal } from '@/components/dashboard/events/event-detail-modal';
 import { EventFormModal } from '@/components/dashboard/events/event-form-modal';
-import { CalendarSidebar } from '@/components/dashboard/calendar/calendar-sidebar';
-import { CalendarMonthGrid } from '@/components/dashboard/calendar/calendar-month-grid';
+import {
+  CalendarCourseRail,
+  type CalendarCourseOption,
+} from '@/components/dashboard/calendar/calendar-course-rail';
+import { CalendarDayAgenda } from '@/components/dashboard/calendar/calendar-day-agenda';
+import { CalendarSchedulePanel } from '@/components/dashboard/calendar/calendar-schedule-panel';
+import { CalendarUpcomingModal } from '@/components/dashboard/calendar/calendar-upcoming-modal';
 import { useCalendar, useUpcomingCalendar } from '@/hooks/use-calendar';
+import { useCoursesList } from '@/hooks/use-courses';
+import { useMyEnrollments } from '@/hooks/use-enrollment';
 import { useDashboard } from '@/contexts/dashboard-context';
 import type { CalendarItem } from '@/types/event.types';
 import { UserRole } from '@/types/enum';
-import { filterUpcomingCalendarItems } from '@/lib/calendar-item-utils';
-import { cn } from '@/lib/utils';
+import { CourseLifecycleStatus } from '@/types/course-status';
+import type { Course } from '@/types/course';
+import type { MyEnrollmentItem } from '@/types/enrollment';
+import { getDefaultEventSlot } from '@/lib/calendar-defaults';
 
 const CALENDAR_ROLES = Object.values(UserRole);
 
-type CalendarView = 'month' | 'upcoming';
-
-const VIEW_OPTIONS: { value: CalendarView; label: string }[] = [
-  { value: 'month', label: 'Month' },
-  { value: 'upcoming', label: 'Upcoming' },
-];
-
-function sourceTone(source: CalendarItem['source']) {
-  if (source === 'EVENT') return 'bg-primary-subtle text-primary';
-  if (source === 'ASSIGNMENT') return 'bg-accent/15 text-accent';
-  if (source === 'EXAM') return 'bg-destructive/10 text-destructive';
-  return 'bg-muted text-muted-foreground';
-}
+const CREATOR_ROLES = new Set<UserRole>([
+  UserRole.SUPER_ADMIN,
+  UserRole.INSTITUTION_ADMIN,
+  UserRole.LECTURER,
+]);
 
 export function CalendarPage() {
   const { role } = useDashboard();
-  const [view, setView] = useState<CalendarView>('month');
+  const isLearner = role === UserRole.LEARNER;
+  const canCreate = role !== null && CREATOR_ROLES.has(role);
+
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [selectedDay, setSelectedDay] = useState(new Date());
-  const [sourceFilter, setSourceFilter] = useState('all');
+  const [selectedDay, setSelectedDay] = useState(startOfToday());
+  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedItem, setSelectedItem] = useState<CalendarItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [createSlot, setCreateSlot] = useState<{ startAt: string; endAt: string } | null>(null);
+  const [upcomingModalOpen, setUpcomingModalOpen] = useState(false);
 
-  const canCreate =
-    role === UserRole.INSTITUTION_ADMIN ||
-    role === UserRole.LECTURER ||
-    role === UserRole.LEARNER ||
-    role === UserRole.SUPER_ADMIN;
+  const lastDayTapRef = useRef<{ key: string; at: number } | null>(null);
 
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(currentMonth);
+
+  const { data: enrollments, isLoading: enrollmentsLoading } = useMyEnrollments(isLearner);
+  const { data: coursesData, isLoading: coursesLoading } = useCoursesList(
+    { page: 1, limit: 50, status: CourseLifecycleStatus.PUBLISHED },
+    !isLearner,
+  );
+
+  const courses: CalendarCourseOption[] = useMemo(() => {
+    if (isLearner) {
+      return (enrollments ?? [])
+        .filter((entry: MyEnrollmentItem) => entry.status === 'ACTIVE')
+        .map((entry: MyEnrollmentItem) => ({
+          id: entry.course.id,
+          title: entry.course.title,
+          slug: entry.course.slug,
+          thumbnail: entry.course.thumbnail,
+          subtitle: `${Math.round(entry.progress)}% complete`,
+        }));
+    }
+
+    return (coursesData?.data ?? []).map((course: Course) => ({
+      id: course.id,
+      title: course.title,
+      slug: course.slug,
+      thumbnail: course.thumbnail,
+      subtitle: course.level ? String(course.level).toLowerCase() : undefined,
+    }));
+  }, [isLearner, enrollments, coursesData]);
+
+  const coursesLoadingState = isLearner ? enrollmentsLoading : coursesLoading;
 
   const calendarQuery = useMemo(
     () => ({
       startDate: monthStart.toISOString(),
       endDate: monthEnd.toISOString(),
-      sources: sourceFilter === 'all' ? undefined : sourceFilter,
+      courseId: selectedCourseId ?? undefined,
     }),
-    [monthStart, monthEnd, sourceFilter],
+    [monthStart, monthEnd, selectedCourseId],
   );
 
-  const { data: monthItemsData, isLoading: monthLoading } = useCalendar(
-    calendarQuery,
-    view === 'month',
-  );
+  const { data: monthItemsData, isLoading: monthLoading } = useCalendar(calendarQuery, true);
   const monthItems: CalendarItem[] = monthItemsData ?? [];
+
   const { data: upcomingItemsData, isLoading: upcomingLoading } = useUpcomingCalendar(
-    20,
-    undefined,
-    view === 'upcoming',
+    50,
+    selectedCourseId ?? undefined,
+    true,
   );
   const upcomingItems: CalendarItem[] = upcomingItemsData ?? [];
 
@@ -91,139 +118,99 @@ export function CalendarPage() {
     return map;
   }, [monthItems]);
 
-  const filteredUpcoming = filterUpcomingCalendarItems(upcomingItems).filter((item) =>
-    item.title.toLowerCase().includes(searchQuery.trim().toLowerCase()),
-  );
+  const openCreate = () => {
+    setCreateSlot(getDefaultEventSlot(selectedDay));
+    setCreateOpen(true);
+  };
 
   const handleSelectDay = (day: Date) => {
+    const key = format(day, 'yyyy-MM-dd');
+    const now = Date.now();
+
+    if (
+      canCreate &&
+      lastDayTapRef.current?.key === key &&
+      isSameDay(day, selectedDay) &&
+      now - lastDayTapRef.current.at < 500
+    ) {
+      setCreateSlot(getDefaultEventSlot(day));
+      setCreateOpen(true);
+      lastDayTapRef.current = null;
+      return;
+    }
+
+    lastDayTapRef.current = { key, at: now };
     setSelectedDay(day);
     if (day.getMonth() !== currentMonth.getMonth() || day.getFullYear() !== currentMonth.getFullYear()) {
       setCurrentMonth(startOfMonth(day));
     }
   };
 
-  const handleTodayClick = () => {
-    const today = startOfToday();
-    setSelectedDay(today);
-    setCurrentMonth(startOfMonth(today));
-  };
+  const courseTitle = isLearner ? 'My classes' : 'My courses';
 
   return (
     <RoleGuard allowedRoles={CALENDAR_ROLES}>
       <div className="calendar-page">
-        <div className="calendar-shell">
-          <div className="flex shrink-0 flex-col gap-4 border-b border-border/60 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <div>
-              <h1 className="text-2xl font-semibold tracking-tight text-foreground">Calendar</h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Events, deadlines, exams, and unlock dates in one view.
-              </p>
-            </div>
-
-            <div className="calendar-view-toggle" role="tablist" aria-label="Calendar view">
-              {VIEW_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === option.value}
-                  onClick={() => setView(option.value)}
-                  className={cn(
-                    'calendar-view-toggle__item',
-                    view === option.value && 'calendar-view-toggle__item--active',
-                  )}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="calendar-body">
-            <CalendarSidebar
+            <div className="calendar-main flex min-h-0 flex-1 flex-col gap-4 lg:gap-5">
+              <CalendarCourseRail
+                title={courseTitle}
+                courses={courses}
+                selectedCourseId={selectedCourseId}
+                onSelectCourse={setSelectedCourseId}
+                isLoading={coursesLoadingState}
+              />
+              <CalendarDayAgenda
+                selectedDay={selectedDay}
+                items={selectedDayItems}
+                isLoading={monthLoading}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                canCreate={canCreate}
+                onCreateClick={openCreate}
+                onItemClick={setSelectedItem}
+              />
+            </div>
+
+            <CalendarSchedulePanel
               currentMonth={currentMonth}
               selectedDay={selectedDay}
-              sourceFilter={sourceFilter}
+              itemsByDay={itemsByDay}
+              upcomingItems={upcomingItems}
+              upcomingLoading={upcomingLoading}
+              monthLoading={monthLoading}
               canCreate={canCreate}
-              selectedDayItems={selectedDayItems}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              onCreateClick={() => setCreateOpen(true)}
-              onSourceFilterChange={setSourceFilter}
               onSelectDay={handleSelectDay}
               onMonthChange={setCurrentMonth}
-              onTodayClick={handleTodayClick}
               onItemClick={setSelectedItem}
+              onViewAllUpcoming={() => setUpcomingModalOpen(true)}
             />
-
-            <div className="calendar-main">
-              {view === 'month' ? (
-                <CalendarMonthGrid
-                  currentMonth={currentMonth}
-                  selectedDay={selectedDay}
-                  itemsByDay={itemsByDay}
-                  isLoading={monthLoading}
-                  onMonthChange={setCurrentMonth}
-                  onSelectDay={handleSelectDay}
-                  onItemClick={setSelectedItem}
-                />
-              ) : (
-                <div className="flex min-h-[24rem] flex-col">
-                  <div className="border-b border-border/60 px-5 py-4">
-                    <h2 className="text-base font-semibold text-foreground">Upcoming</h2>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                      Next items on your calendar
-                    </p>
-                  </div>
-
-                  {upcomingLoading ? (
-                    <div className="flex flex-1 items-center justify-center py-24">
-                      <Loader2 className="h-7 w-7 animate-spin text-primary" />
-                    </div>
-                  ) : filteredUpcoming.length === 0 ? (
-                    <div className="flex flex-1 items-center justify-center px-6 py-16 text-sm text-muted-foreground">
-                      Nothing upcoming on your calendar.
-                    </div>
-                  ) : (
-                    <ul className="divide-y divide-border/60">
-                      {filteredUpcoming.map((item) => (
-                        <li key={`${item.source}-${item.id}`}>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedItem(item)}
-                            className="flex w-full items-start justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-primary-subtle/30"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-foreground">{item.title}</p>
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {format(new Date(item.startAt), 'PPP · p')}
-                                {item.courseTitle ? ` · ${item.courseTitle}` : ''}
-                              </p>
-                            </div>
-                            <span
-                              className={cn(
-                                'shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
-                                sourceTone(item.source),
-                              )}
-                            >
-                              {item.source.replaceAll('_', ' ')}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </div>
           </div>
-        </div>
 
-        <EventFormModal open={createOpen} onOpenChange={setCreateOpen} />
+        <EventFormModal
+          open={createOpen}
+          onOpenChange={(open) => {
+            setCreateOpen(open);
+            if (!open) setCreateSlot(null);
+          }}
+          defaultScope={selectedCourseId ? 'COURSE' : undefined}
+          defaultCourseId={selectedCourseId ?? undefined}
+          defaultStartAt={createSlot?.startAt}
+          defaultEndAt={createSlot?.endAt}
+        />
         <EventDetailModal
           open={Boolean(selectedItem)}
           onOpenChange={(open) => !open && setSelectedItem(null)}
           calendarItem={selectedItem}
+        />
+        <CalendarUpcomingModal
+          open={upcomingModalOpen}
+          onOpenChange={setUpcomingModalOpen}
+          items={upcomingItems}
+          onItemClick={(item) => {
+            setUpcomingModalOpen(false);
+            setSelectedItem(item);
+          }}
         />
       </div>
     </RoleGuard>

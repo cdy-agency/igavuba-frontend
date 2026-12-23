@@ -146,6 +146,7 @@ export function AssignmentLessonEditor({
     includeInstructions: boolean;
   } | null>(null);
   const lastSavedRef = useRef<AssignmentFormState | null>(null);
+  const instructionsEditedRef = useRef(false);
   const [hydrated, setHydrated] = useState(false);
 
   const formRef = useRef({
@@ -197,6 +198,7 @@ export function AssignmentLessonEditor({
 
   useEffect(() => {
     setHydrated(false);
+    instructionsEditedRef.current = false;
   }, [assignmentId]);
 
   useEffect(() => {
@@ -566,11 +568,14 @@ export function AssignmentLessonEditor({
             isPreview={readOnly}
             onChange={(value) => {
               if (readOnly) return;
+              instructionsEditedRef.current = true;
               setInstructions(value);
               formRef.current.instructions = value;
               scheduleSave({ instructions: value }, { includeInstructions: true });
             }}
-            onBlur={readOnly ? undefined : flushInstructionsSave}
+            onBlur={readOnly ? undefined : (value) => {
+              if (instructionsEditedRef.current) flushInstructionsSave(value);
+            }}
             placeholder="Explain what learners should submit and any formatting requirements."
             stickyToolbar={false}
           />

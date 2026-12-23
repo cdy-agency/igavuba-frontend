@@ -188,7 +188,10 @@ export function CourseListItem({ course, categoryName }: CourseListItemProps) {
 
           <div className="mt-auto">
             <Link href={`/courses/${course.slug}`}>
-              <button className="w-full bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90">
+              <button
+                type="button"
+                className="landing-btn-primary w-full px-4 py-2.5 text-sm font-medium text-primary-foreground"
+              >
                 Preview
               </button>
             </Link>

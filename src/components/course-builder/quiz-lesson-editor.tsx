@@ -25,6 +25,7 @@ import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import { useAutoSave } from '@/hooks/use-autosave';
 import { useUpdateQuiz, useQuizDetail } from '@/hooks/use-quiz';
+import { shouldBlockAutoStartDraft } from '@/lib/course-revision-publish-guard';
 import type { ModuleContentItem } from '@/types/content';
 import type { AssessmentSettings } from '@/types/quiz';
 import { defaultQuizSettings } from '@/lib/quiz-utils';
@@ -60,6 +61,10 @@ export function QuizLessonEditor({
   const params = useParams<{ slug?: string }>();
   const { data: course } = useCourseDetail(params.slug ?? '', Boolean(params.slug));
   const isPublishedCourse = course?.status === CourseLifecycleStatus.PUBLISHED;
+  const [userTouchedForm, setUserTouchedForm] = useState(false);
+  const userTouchedFormRef = useRef(false);
+  const courseRevisionRef = useRef(course);
+  courseRevisionRef.current = course;
   const quizId = item.content.assessment?.quiz?.id ?? null;
   const {
     data: quiz,
@@ -78,7 +83,7 @@ export function QuizLessonEditor({
   const [unlimitedTime, setUnlimitedTime] = useState(true);
   const [isVisible, setIsVisible] = useState(item.content.isPublished);
   const [settings, setSettings] = useState<AssessmentSettings>(defaultQuizSettings());
-  const [unlimitedAttempts, setUnlimitedAttempts] = useState(true);
+  const [unlimitedAttempts, setUnlimitedAttempts] = useState(false);
   const [academicRules, setAcademicRules] = useState<AssessmentAcademicRulesFormValues>(
     defaultAssessmentAcademicRules(),
   );
@@ -166,9 +171,11 @@ export function QuizLessonEditor({
     if (!quiz) return;
     if (hydratedQuizIdRef.current === quiz.id) return;
     hydratedQuizIdRef.current = quiz.id;
+    userTouchedFormRef.current = false;
+    setUserTouchedForm(false);
     applyQuizToForm(quiz);
     setAutosaveEnabled(true);
-  }, [quiz, applyQuizToForm]);
+  }, [quiz, applyQuizToForm, item.contentId]);
 
   const handleStatusChange = useCallback(
     (
@@ -218,6 +225,22 @@ export function QuizLessonEditor({
     async (next: QuizFormValue) => {
       if (readOnly || !quizId) return;
       if (getContentTitleError(next.title)) return;
+      const activeCourse = courseRevisionRef.current;
+      if (
+        isPublishedCourse &&
+        !activeCourse?.hasUnpublishedChanges &&
+        !userTouchedFormRef.current
+      ) {
+        return;
+      }
+      if (
+        activeCourse?.id &&
+        shouldBlockAutoStartDraft(activeCourse.id) &&
+        !activeCourse.hasUnpublishedChanges &&
+        !userTouchedFormRef.current
+      ) {
+        return;
+      }
       await updateQuizMutation.mutateAsync({
         title: next.title.trim() || 'Untitled Quiz',
         description: next.description.trim() || undefined,
@@ -237,7 +260,7 @@ export function QuizLessonEditor({
       });
       lastSavedRulesRef.current = next.academicRules;
     },
-    [quizId, readOnly, updateQuizMutation],
+    [quizId, readOnly, isPublishedCourse, updateQuizMutation],
   );
 
   const autoSave = useAutoSave({
@@ -251,12 +274,17 @@ export function QuizLessonEditor({
       setIsVisible(next.isVisible);
       setSettings(next.settings);
       setAcademicRules(next.academicRules);
-      setUnlimitedAttempts(next.unlimitedAttempts ?? true);
+      setUnlimitedAttempts(next.unlimitedAttempts ?? false);
     },
     saveFn: saveFormValue,
     debounceMs: 700,
     restoreOnMount: false,
-    enabled: autosaveEnabled && !readOnly && Boolean(quizId) && !getContentTitleError(title),
+    enabled:
+      autosaveEnabled &&
+      !readOnly &&
+      Boolean(quizId) &&
+      !getContentTitleError(title) &&
+      (!isPublishedCourse || Boolean(course?.hasUnpublishedChanges) || userTouchedForm),
     onStatusChange: handleStatusChange,
   });
 
@@ -266,17 +294,39 @@ export function QuizLessonEditor({
   markSavedRef.current = autoSave.markSaved;
 
   useEffect(() => {
+    if (!quiz?.id || !autosaveEnabled) return;
+    markSavedRef.current(formValue);
+  }, [quiz?.id, autosaveEnabled, item.contentId]); // eslint-disable-line react-hooks/exhaustive-deps -- baseline after hydrate
+
+  useEffect(() => {
     return () => {
       if (clearSavedStatusTimerRef.current) {
         clearTimeout(clearSavedStatusTimerRef.current);
+      }
+      const activeCourse = courseRevisionRef.current;
+      const shouldFlush =
+        userTouchedFormRef.current ||
+        (isPublishedCourse && activeCourse?.hasUnpublishedChanges);
+      if (!shouldFlush) {
+        setBuilderSaveState(null);
+        return;
       }
       void flushRef.current().finally(() => {
         setBuilderSaveState(null);
       });
     };
-  }, [setBuilderSaveState]);
+  }, [setBuilderSaveState, isPublishedCourse]);
+
+  const markUserTouched = useCallback(() => {
+    userTouchedFormRef.current = true;
+    setUserTouchedForm(true);
+  }, []);
 
   const handleAcademicRulesChange = (patch: Partial<AssessmentAcademicRulesFormValues>) => {
+    markUserTouched();
+    if (patch.maxAttempts !== undefined) {
+      setUnlimitedAttempts(false);
+    }
     setAcademicRules((current) => ({ ...current, ...patch }));
   };
 
@@ -348,6 +398,7 @@ export function QuizLessonEditor({
         readOnly
           ? undefined
           : (value) => {
+              markUserTouched();
               setTitle(value);
               setTitleError(getContentTitleError(value));
             }
@@ -358,6 +409,7 @@ export function QuizLessonEditor({
         readOnly
           ? undefined
           : (value) => {
+              markUserTouched();
               setTimeLimitMinutes(value);
             }
       }
@@ -366,6 +418,7 @@ export function QuizLessonEditor({
         readOnly
           ? undefined
           : (value) => {
+              markUserTouched();
               setUnlimitedTime(value);
               if (value) setTimeLimitMinutes('');
             }
@@ -376,6 +429,7 @@ export function QuizLessonEditor({
         readOnly
           ? undefined
           : (value) => {
+              markUserTouched();
               setAcademicRules((current) => ({ ...current, passingScore: value }));
             }
       }
@@ -384,6 +438,8 @@ export function QuizLessonEditor({
         readOnly
           ? undefined
           : (value) => {
+              markUserTouched();
+              setUnlimitedAttempts(false);
               setAcademicRules((current) => ({ ...current, maxAttempts: value }));
             }
       }
@@ -392,6 +448,7 @@ export function QuizLessonEditor({
         readOnly
           ? undefined
           : (value) => {
+              markUserTouched();
               setUnlimitedAttempts(value);
             }
       }
@@ -427,6 +484,7 @@ export function QuizLessonEditor({
             }
       }
       onSave={readOnly ? undefined : () => void handleManualSave()}
+      saveLabel="Save quiz"
       onDelete={readOnly ? undefined : onDelete}
       isSaving={updateQuizMutation.isPending}
       readOnly={readOnly}
@@ -460,7 +518,10 @@ export function QuizLessonEditor({
               id={`quiz-description-${item.contentId}`}
               value={description}
               disabled={readOnly}
-              onChange={(event) => setDescription(event.target.value)}
+              onChange={(event) => {
+                markUserTouched();
+                setDescription(event.target.value);
+              }}
               onBlur={readOnly ? undefined : () => void autoSave.flush()}
               placeholder="Short description for learners"
             />
@@ -486,6 +547,7 @@ export function QuizLessonEditor({
                 disabled={readOnly}
                 onCheckedChange={(checked) => {
                   if (readOnly) return;
+                  markUserTouched();
                   setSettings((current) => ({ ...current, [key]: checked }));
                 }}
               />
@@ -517,6 +579,9 @@ export function QuizLessonEditor({
         }}
         onConfirm={() => {
           if (!pendingRules) return;
+          if (pendingRules.maxAttempts !== undefined) {
+            setUnlimitedAttempts(false);
+          }
           setAcademicRules(pendingRules);
           setPendingRules(null);
         }}

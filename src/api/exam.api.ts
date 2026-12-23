@@ -76,6 +76,16 @@ export async function deleteExam(examId: string) {
   return response.data;
 }
 
+export async function manageExamSection(examId: string, payload: {
+  action: 'create' | 'rename' | 'delete' | 'move' | 'copy';
+  sectionId?: string;
+  questionId?: string;
+  title?: string;
+}) {
+  const response = await apiClient.post<ExamMutationResponse>(`/exams/${examId}/sections/manage`, payload);
+  return response.data;
+}
+
 export async function getExamSubmissions(examId: string) {
   const response = await apiClient.get<ExamMutationResponse<ExamSubmissionListItem[]>>(
     `/exams/${examId}/submissions`,
@@ -132,7 +142,7 @@ export async function reorderExamQuestions(examId: string, questionIds: string[]
   return response.data;
 }
 
-export async function updateExamQuestion(questionId: string, payload: UpdateQuestionPayload) {
+export async function updateExamQuestion(questionId: string, payload: UpdateQuestionPayload & { resetOptionsForType?: boolean }) {
   const response = await apiClient.patch<QuestionMutationResponse>(
     `/exam-questions/${questionId}`,
     payload,
@@ -151,6 +161,9 @@ export async function createExamQuestionOption(
   questionId: string,
   payload: CreateQuestionOptionPayload,
 ) {
+  if (questionId.startsWith('client-q-')) {
+    throw new Error('Cannot create options until the parent question has been saved.');
+  }
   const response = await apiClient.post<QuestionOptionMutationResponse>(
     `/exam-questions/${questionId}/options`,
     payload,
@@ -158,10 +171,17 @@ export async function createExamQuestionOption(
   return response.data;
 }
 
+function assertServerOptionRouteId(optionId: string): void {
+  if (optionId.startsWith('client-o-') || optionId.startsWith('client-q-')) {
+    throw new Error('Cannot sync option changes until the draft finishes creating the option.');
+  }
+}
+
 export async function updateExamQuestionOption(
   optionId: string,
   payload: UpdateQuestionOptionPayload,
 ) {
+  assertServerOptionRouteId(optionId);
   const response = await apiClient.patch<QuestionOptionMutationResponse>(
     `/exam-options/${optionId}`,
     payload,
@@ -170,6 +190,7 @@ export async function updateExamQuestionOption(
 }
 
 export async function deleteExamQuestionOption(optionId: string) {
+  assertServerOptionRouteId(optionId);
   const response = await apiClient.delete<QuestionOptionDeleteResponse>(
     `/exam-options/${optionId}`,
   );
@@ -185,6 +206,8 @@ export async function persistExamQuestions(
     explanation?: string;
     points: number;
     order: number;
+    allowPartialCredit?: boolean;
+    config?: Record<string, unknown>;
     options: Array<{ text: string; isCorrect: boolean; order: number }>;
   }>,
 ) {
@@ -198,6 +221,8 @@ export async function persistExamQuestions(
       explanation: question.explanation,
       points: question.points,
       order: question.order,
+      allowPartialCredit: question.allowPartialCredit,
+      config: question.config,
     });
 
     const createdQuestion = questionResponse.data;

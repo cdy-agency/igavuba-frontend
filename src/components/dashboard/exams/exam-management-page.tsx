@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, Loader2, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { DashboardSortHeader, DashboardTableSkeleton, DashboardTableSurface, ModernTableToolbar } from '@/components/dashboard/shared/modern-table';
+import { useDashboardTableSort } from '@/hooks/use-dashboard-table-sort';
 import { DeleteDialog } from '@/components/dialog/delete-dialog';
 import { useDeleteExam } from '@/hooks/use-exam';
 import { useExamList } from '@/hooks/use-exam-list';
@@ -15,12 +16,10 @@ import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import {
   buildAssessmentsPath,
+  buildCourseBuilderContentPath,
   buildExamBuilderPath,
 } from '@/lib/course-builder-navigation';
-import {
-  DashboardActionGroup,
-  DashboardActionIconButton,
-} from '@/components/dashboard/dashboard-action-icon-button';
+import { TableRowActions } from '@/components/dashboard/shared/table-row-actions';
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat(undefined, {
@@ -30,7 +29,24 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
+const EXAM_SORT = {
+  title: (exam: ExamListItem) => exam.title,
+  course: (exam: ExamListItem) => exam.courseTitle,
+  questions: (exam: ExamListItem) => exam.questionsCount,
+  passing: (exam: ExamListItem) => exam.passingScore,
+  attempts: (exam: ExamListItem) => exam.maxAttempts,
+  submissions: (exam: ExamListItem) => exam.submissionsCount ?? 0,
+  created: (exam: ExamListItem) => Date.parse(exam.createdAt),
+};
+
 function getExamBuilderHref(exam: ExamListItem) {
+  if (exam.courseSlug) {
+    return buildCourseBuilderContentPath({
+      courseSlug: exam.courseSlug,
+      contentId: exam.contentId,
+      moduleId: exam.isFinalExam ? undefined : exam.moduleId,
+    });
+  }
   return buildExamBuilderPath({
     examId: exam.examId,
     courseSlug: exam.courseSlug || undefined,
@@ -56,6 +72,7 @@ export function ExamManagementPage({ embedded = false }: { embedded?: boolean })
         exam.courseTitle?.toLowerCase().includes(query),
     );
   }, [exams, search]);
+  const { sortedRows, sort, toggleSort } = useDashboardTableSort(filteredExams, EXAM_SORT);
 
   return (
     <div className="space-y-4">
@@ -79,40 +96,33 @@ export function ExamManagementPage({ embedded = false }: { embedded?: boolean })
             <Button asChild size="sm" className="h-8 shrink-0 px-3 text-xs">
               <Link href={buildExamBuilderPath()}>
                 <Plus className="mr-1.5 h-3.5 w-3.5" />
-                Create Exam
+                Add Exam
               </Link>
             </Button>
           </div>
         </div>
-      ) : (
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
-            Build exams and attach them to courses, then manage submissions here.
-          </p>
-          <Button asChild size="sm" className="h-8 shrink-0 px-3 text-xs">
-            <Link href={buildExamBuilderPath()}>
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Create Exam
-            </Link>
-          </Button>
-        </div>
-      )}
+      ) : null}
 
-      <div className="relative max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search exams..."
-          className="pl-9"
-        />
-      </div>
+      <ModernTableToolbar
+        className="rounded-xl border border-border/80 bg-card px-4 shadow-sm"
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search exams..."
+        actions={
+          embedded ? (
+            <Button asChild size="sm" className="h-9">
+              <Link href={buildExamBuilderPath()}>
+                <Plus className="mr-1.5 h-4 w-4" />
+                Add Exam
+              </Link>
+            </Button>
+          ) : null
+        }
+      />
 
-      <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+      <DashboardTableSurface>
         {isPending ? (
-          <div className="flex min-h-[240px] items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          </div>
+          <DashboardTableSkeleton headers={['Title', 'Course', 'Questions', 'Passing Score', 'Max Attempts', 'Submissions', 'Created', 'Actions']} />
         ) : isError ? (
           <div className="space-y-3 px-6 py-12 text-center text-sm">
             <p className="text-destructive">
@@ -131,17 +141,18 @@ export function ExamManagementPage({ embedded = false }: { embedded?: boolean })
             <table className="min-w-full text-sm">
               <thead className="border-b bg-muted/30 text-left">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Title</th>
-                  <th className="px-4 py-3 font-medium">Course</th>
-                  <th className="px-4 py-3 font-medium">Questions</th>
-                  <th className="px-4 py-3 font-medium">Passing Score</th>
-                  <th className="px-4 py-3 font-medium">Max Attempts</th>
-                  <th className="px-4 py-3 font-medium">Created</th>
+                  <DashboardSortHeader label="Title" columnKey="title" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Course" columnKey="course" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Questions" columnKey="questions" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Passing Score" columnKey="passing" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Max Attempts" columnKey="attempts" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Submissions" columnKey="submissions" sort={sort} onSort={toggleSort} />
+                  <DashboardSortHeader label="Created" columnKey="created" sort={sort} onSort={toggleSort} />
                   <th className="px-4 py-3 font-medium text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredExams.map((exam: ExamListItem) => (
+                {sortedRows.map((exam: ExamListItem) => (
                   <tr key={exam.examId} className="border-b last:border-b-0">
                     <td className="px-4 py-3 font-medium">
                       <Link
@@ -160,27 +171,21 @@ export function ExamManagementPage({ embedded = false }: { embedded?: boolean })
                     <td className="px-4 py-3">{exam.questionsCount}</td>
                     <td className="px-4 py-3">{exam.passingScore}%</td>
                     <td className="px-4 py-3">{exam.maxAttempts}</td>
+                    <td className="px-4 py-3 tabular-nums">
+                      <Link
+                        href={`/dashboard/exams/${exam.examId}/submissions`}
+                        className="font-medium hover:text-primary hover:underline"
+                      >
+                        {exam.submissionsCount ?? 0}
+                      </Link>
+                    </td>
                     <td className="px-4 py-3 text-muted-foreground">{formatDate(exam.createdAt)}</td>
                     <td className="px-4 py-3">
-                      <DashboardActionGroup className="justify-end">
-                        <DashboardActionIconButton
-                          label="Edit"
-                          icon={Pencil}
-                          variant="primary"
-                          href={getExamBuilderHref(exam)}
-                        />
-                        <DashboardActionIconButton
-                          label="Submissions"
-                          icon={Users}
-                          href={`/dashboard/exams/${exam.examId}/submissions`}
-                        />
-                        <DashboardActionIconButton
-                          label="Delete"
-                          icon={Trash2}
-                          variant="destructive"
-                          onClick={() => setExamToDelete(exam)}
-                        />
-                      </DashboardActionGroup>
+                      <TableRowActions
+                        editHref={getExamBuilderHref(exam)}
+                        submissionsHref={`/dashboard/exams/${exam.examId}/submissions`}
+                        onDelete={() => setExamToDelete(exam)}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -188,7 +193,7 @@ export function ExamManagementPage({ embedded = false }: { embedded?: boolean })
             </table>
           </div>
         )}
-      </div>
+      </DashboardTableSurface>
 
       <DeleteDialog
         isOpen={Boolean(examToDelete)}

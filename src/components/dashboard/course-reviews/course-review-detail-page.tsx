@@ -42,6 +42,12 @@ import {
   useRequestCourseRevisionChanges,
 } from '@/hooks/use-course-revision';
 import { useCourseDetail, usePublishCourse } from '@/hooks/use-courses';
+import { useCourseExamDraftPublicationBarrier } from '@/hooks/use-course-exam-draft-publication-barrier';
+import {
+  buildInitialPublishCheckpoint,
+  buildInitialReviewApproveCheckpoint,
+  buildRevisionReviewApproveCheckpoint,
+} from '@/lib/exam-draft-course-publication';
 import { useAuthReady } from '@/hooks/use-auth-ready';
 import { CourseLifecycleStatus } from '@/types/course-status';
 import { CourseRevisionStatus, COURSE_REVISION_LABELS } from '@/types/course-revision';
@@ -424,14 +430,16 @@ export function CourseReviewDetailPage({
   const [requestChangesOpen, setRequestChangesOpen] = useState(false);
   const isRevisionReview = reviewType === 'revision';
 
-  const { data: initialCourse, isPending: initialPending } = useCourseReviewDetail(
-    courseId,
-    authReady && !isRevisionReview,
-  );
-  const { data: revisionCourse, isPending: revisionCoursePending } = useCourseDetail(
-    courseId,
-    authReady && isRevisionReview,
-  );
+  const {
+    data: initialCourse,
+    isPending: initialPending,
+    refetch: refetchInitialCourse,
+  } = useCourseReviewDetail(courseId, authReady && !isRevisionReview);
+  const {
+    data: revisionCourse,
+    isPending: revisionCoursePending,
+    refetch: refetchRevisionCourse,
+  } = useCourseDetail(courseId, authReady && isRevisionReview);
   const { data: compare, isPending: comparePending } = useCourseRevisionCompare(
     courseId,
     authReady && isRevisionReview,
@@ -445,6 +453,16 @@ export function CourseReviewDetailPage({
   const publishMutation = usePublishCourse();
 
   const course = isRevisionReview ? revisionCourse : initialCourse;
+  const refetchCourse = async () => {
+    if (isRevisionReview) {
+      return (await refetchRevisionCourse()).data;
+    }
+    return (await refetchInitialCourse()).data;
+  };
+  const { runWithBarrier, examPublicationPrep } = useCourseExamDraftPublicationBarrier({
+    course: course ?? null,
+    refetchCourse,
+  });
   const isPending = isRevisionReview
     ? revisionCoursePending || comparePending
     : initialPending;
@@ -585,8 +603,14 @@ export function CourseReviewDetailPage({
                     <Button
                       size="sm"
                       className="h-9 bg-success px-4 text-sm font-medium text-white shadow-sm hover:bg-success/90"
-                      disabled={approveMutation.isPending}
-                      onClick={() => approveMutation.mutate(course.id)}
+                      disabled={approveMutation.isPending || examPublicationPrep}
+                      onClick={() =>
+                        void runWithBarrier(
+                          'publish',
+                          buildInitialReviewApproveCheckpoint,
+                          () => approveMutation.mutate(course.id),
+                        )
+                      }
                     >
                       {approveMutation.isPending ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -618,8 +642,14 @@ export function CourseReviewDetailPage({
                     <Button
                       size="sm"
                       className="h-9 bg-success px-4 text-sm font-medium text-white shadow-sm hover:bg-success/90"
-                      disabled={approveRevisionMutation.isPending}
-                      onClick={() => approveRevisionMutation.mutate(course.id)}
+                      disabled={approveRevisionMutation.isPending || examPublicationPrep}
+                      onClick={() =>
+                        void runWithBarrier(
+                          'publish',
+                          buildRevisionReviewApproveCheckpoint,
+                          () => approveRevisionMutation.mutate(course.id),
+                        )
+                      }
                     >
                       {approveRevisionMutation.isPending ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -644,8 +674,12 @@ export function CourseReviewDetailPage({
                   <Button
                     size="sm"
                     className="h-9 bg-success px-4 text-sm font-medium text-white shadow-sm hover:bg-success/90"
-                    disabled={publishMutation.isPending}
-                    onClick={() => publishMutation.mutate(course.id)}
+                    disabled={publishMutation.isPending || examPublicationPrep}
+                    onClick={() =>
+                      void runWithBarrier('publish', buildInitialPublishCheckpoint, () =>
+                        publishMutation.mutate(course.id),
+                      )
+                    }
                   >
                     {publishMutation.isPending ? (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />

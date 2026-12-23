@@ -10,7 +10,7 @@ import {
   updateInstitution,
   updateInstitutionActive,
 } from '@/api/institution.api';
-import { listUsers, updateUserActive } from '@/api/user.api';
+import { inviteStaffUser, listUsers, updateUserActive } from '@/api/user.api';
 import type {
   InstitutionAdminSummary,
   InstitutionListItem,
@@ -181,6 +181,21 @@ export function useUpdateUserActive() {
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'Failed to update user'));
+    },
+  });
+}
+
+export function useInviteStaffUser() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: inviteStaffUser,
+    onSuccess: (response) => {
+      toast.success(response.message || 'Invitation sent successfully.');
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'Failed to send invitation'));
     },
   });
 }

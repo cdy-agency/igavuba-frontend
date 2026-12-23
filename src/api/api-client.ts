@@ -50,6 +50,7 @@ function shouldSkipAuthRefresh(config: ExtendedAxiosRequestConfig) {
   const url = config.url ?? '';
   return (
     url.includes('/auth/login') ||
+    url.includes('/auth/google') ||
     url.includes('/auth/signup') ||
     url.includes('/auth/verify-email') ||
     url.includes('/auth/resend-verification') ||

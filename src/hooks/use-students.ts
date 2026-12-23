@@ -50,6 +50,7 @@ export function useInviteStudent() {
     onSuccess: (response) => {
       toast.success(response.message || 'Student invited successfully.');
       queryClient.invalidateQueries({ queryKey: ['students'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error, 'Unable to invite student.')),
   });
@@ -79,6 +80,7 @@ export function useConfirmStudentImport() {
         toast.success(response.message || 'Invitations sent successfully.');
       }
       queryClient.invalidateQueries({ queryKey: ['students'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error, 'Unable to send invitations.')),
   });

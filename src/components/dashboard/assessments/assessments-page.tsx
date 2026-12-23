@@ -51,20 +51,15 @@ function AssessmentsPageContent({ initialTab }: AssessmentsPageProps) {
   );
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-3 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Assessments</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage quizzes, exams, and assignments across your courses from one place.
-          </p>
-        </div>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-semibold text-foreground">Assessments</h1>
       </div>
 
-      <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
-        <TabsList className="h-auto flex-wrap justify-start gap-1 bg-muted/60 p-1">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-5">
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-6 rounded-none border-b border-border bg-transparent p-0">
           {TAB_ITEMS.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value} className="px-4">
+            <TabsTrigger key={tab.value} value={tab.value} className="rounded-none border-b-2 border-transparent px-0 pb-3 pt-1 text-sm text-muted-foreground shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none">
               {tab.label}
             </TabsTrigger>
           ))}

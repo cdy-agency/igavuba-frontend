@@ -23,6 +23,7 @@ import { GUEST_ROUTES, PROTECTED_ROUTES } from '@/lib/routes';
 import type { LoginFormData } from '@/types';
 import { loginSchema } from '@/types';
 import { cn } from '@/lib/utils';
+import { GoogleSignInSection } from '@/components/auth/google-sign-in-section';
 
 export function LoginForm() {
   const router = useRouter();
@@ -70,15 +71,17 @@ export function LoginForm() {
         description="Continue learning with your enrolled courses and certificates."
       />
 
+      <GoogleSignInSection mode="login" />
+
       {searchParams.get('reset') === 'success' ? (
-        <div className="mb-6 flex gap-3 rounded-xl border border-primary/30 bg-primary/10 p-4 text-sm text-link">
+        <div className="mb-6 flex gap-3 rounded border border-primary/30 bg-primary/10 p-4 text-sm text-link">
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
           <p>Your password has been reset. Sign in with your new credentials.</p>
         </div>
       ) : null}
 
-      <form onSubmit={onSubmit} className="space-y-5">
-        <div className="space-y-2">
+      <form onSubmit={onSubmit} className="space-y-6">
+        <div className="space-y-2.5">
           <Label htmlFor="email" className="auth-label">
             Email address
           </Label>
@@ -98,7 +101,7 @@ export function LoginForm() {
           ) : null}
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="password" className="auth-label">
               Password
@@ -114,13 +117,13 @@ export function LoginForm() {
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               placeholder="Enter your password"
-              className={cn(authInputClassName, 'pr-11')}
+              className={cn(authInputClassName, 'pr-12')}
               {...form.register('password')}
             />
             <button
               type="button"
               onClick={() => setShowPassword((value) => !value)}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-panel-muted transition-colors hover:text-white"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-panel-muted transition-colors hover:text-white"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -131,7 +134,7 @@ export function LoginForm() {
           ) : null}
         </div>
 
-        <Button type="submit" className="auth-btn-primary group" disabled={loginMutation.isPending}>
+        <Button type="submit" className="auth-btn-primary group !h-12 mt-2" disabled={loginMutation.isPending}>
           {loginMutation.isPending ? (
             <div className="flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin" />

@@ -26,6 +26,13 @@ const CheckEnrollMent = ({ children }: { children: React.ReactNode }) => {
 
   const { user } = useAuth();
 
+  const { data: course, isLoading: courseLoading } = useQuery({
+    queryKey: ['catalog-course', slug],
+    queryFn: () => getCatalogCourseBySlug(slug),
+    enabled: !!slug,
+    retry: false,
+  });
+
   // Block internal learners whose accounts have been deactivated (INACTIVE).
   if (
     user &&
@@ -53,13 +60,6 @@ const CheckEnrollMent = ({ children }: { children: React.ReactNode }) => {
       </div>
     );
   }
-
-  const { data: course, isLoading: courseLoading } = useQuery({
-    queryKey: ['catalog-course', slug],
-    queryFn: () => getCatalogCourseBySlug(slug),
-    enabled: !!slug,
-    retry: false,
-  });
 
   if (enrollmentLoading || courseLoading) {
     return (

@@ -2,26 +2,11 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import {
-  BookOpen,
-  ChevronRight,
-  Eye,
-  FilePenLine,
-  Search,
-} from 'lucide-react';
+import { BookOpen, Eye, FilePenLine } from 'lucide-react';
 import { RoleGuard } from '@/guards/role-guard';
 import { UserRole } from '@/types/enum';
 import { PageHeader } from '@/components/dashboard/page-header';
-import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useCourseReviewQueue } from '@/hooks/use-course-review';
 import { useCourseRevisionQueue } from '@/hooks/use-course-revision';
 import { useAuthReady } from '@/hooks/use-auth-ready';
@@ -36,7 +21,14 @@ import {
   DashboardActionGroup,
   DashboardActionIconButton,
 } from '@/components/dashboard/dashboard-action-icon-button';
-import { DashboardTableLoadingSkeleton } from '@/components/dashboard/shared/dashboard-skeletons';
+import {
+  DashboardTableSkeleton,
+  DashboardTableSurface,
+  ModernFilterSelect,
+  ModernFilterTabs,
+  ModernTablePagination,
+  ModernTableToolbar,
+} from '@/components/dashboard/shared/modern-table';
 import { cn } from '@/lib/utils';
 
 const REVIEW_ROLES = [UserRole.INSTITUTION_ADMIN, UserRole.CONTENT_REVIEWER];
@@ -71,39 +63,6 @@ function CourseQueueIcon({ title }: { title: string }) {
   );
 }
 
-function QueueTabs({
-  tab,
-  onChange,
-}: {
-  tab: QueueTab;
-  onChange: (tab: QueueTab) => void;
-}) {
-  const tabs: { id: QueueTab; label: string }[] = [
-    { id: 'initial', label: 'New submissions' },
-    { id: 'revisions', label: 'Pending revisions' },
-  ];
-
-  return (
-    <div className="inline-flex rounded-lg border border-border/70 bg-muted/20 p-1">
-      {tabs.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          onClick={() => onChange(item.id)}
-          className={cn(
-            'rounded-md px-4 py-2 text-sm font-medium transition-colors',
-            tab === item.id
-              ? 'bg-background text-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function CourseReviewsPage() {
   const authReady = useAuthReady();
   const [tab, setTab] = useState<QueueTab>('initial');
@@ -131,16 +90,19 @@ export function CourseReviewsPage() {
     [page, search, status],
   );
 
-  const { data: initialData, isPending: initialPending } = useCourseReviewQueue(
-    initialParams,
-    authReady && tab === 'initial',
-  );
-  const { data: revisionData, isPending: revisionPending } = useCourseRevisionQueue(
-    revisionParams,
-    authReady && tab === 'revisions',
-  );
+  const {
+    data: initialData,
+    isPending: initialPending,
+    isFetching: initialFetching,
+  } = useCourseReviewQueue(initialParams, authReady && tab === 'initial');
+  const {
+    data: revisionData,
+    isPending: revisionPending,
+    isFetching: revisionFetching,
+  } = useCourseRevisionQueue(revisionParams, authReady && tab === 'revisions');
 
   const isPending = tab === 'initial' ? initialPending : revisionPending;
+  const isFetching = tab === 'initial' ? initialFetching : revisionFetching;
   const data = tab === 'initial' ? initialData : revisionData;
   const initialRows = initialData?.data ?? [];
   const revisionRows = revisionData?.data ?? [];
@@ -152,6 +114,23 @@ export function CourseReviewsPage() {
     setStatus('UNDER_REVIEW');
   };
 
+  const statusOptions =
+    tab === 'initial'
+      ? [
+          { value: 'ALL', label: 'All statuses' },
+          { value: CourseLifecycleStatus.UNDER_REVIEW, label: COURSE_LIFECYCLE_LABELS[CourseLifecycleStatus.UNDER_REVIEW] },
+          { value: CourseLifecycleStatus.CHANGES_REQUESTED, label: COURSE_LIFECYCLE_LABELS[CourseLifecycleStatus.CHANGES_REQUESTED] },
+          { value: CourseLifecycleStatus.APPROVED, label: COURSE_LIFECYCLE_LABELS[CourseLifecycleStatus.APPROVED] },
+        ]
+      : [
+          { value: 'ALL', label: 'All statuses' },
+          { value: CourseRevisionStatus.UNDER_REVIEW, label: COURSE_REVISION_LABELS[CourseRevisionStatus.UNDER_REVIEW] },
+          { value: CourseRevisionStatus.CHANGES_REQUESTED, label: COURSE_REVISION_LABELS[CourseRevisionStatus.CHANGES_REQUESTED] },
+        ];
+
+  const filterCount = status === 'ALL' ? 0 : 1;
+  const HEADERS = ['Course', 'Owner', 'Institution', 'Submitted', 'Status', 'Actions'];
+
   return (
     <RoleGuard allowedRoles={REVIEW_ROLES}>
       <div className="space-y-6">
@@ -160,73 +139,49 @@ export function CourseReviewsPage() {
           description="Review new course submissions and pending revisions for published courses."
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <QueueTabs tab={tab} onChange={handleTabChange} />
-          <p className="text-sm text-muted-foreground">
-            {data?.pagination?.total ?? rows.length} item
-            {(data?.pagination?.total ?? rows.length) === 1 ? '' : 's'} in queue
-          </p>
-        </div>
+        <ModernFilterTabs
+          value={tab}
+          onChange={handleTabChange}
+          items={[
+            {
+              value: 'initial' as const,
+              label: 'New submissions',
+              count: tab === 'initial' ? data?.pagination?.total ?? null : null,
+            },
+            {
+              value: 'revisions' as const,
+              label: 'Pending revisions',
+              count: tab === 'revisions' ? data?.pagination?.total ?? null : null,
+            },
+          ]}
+        />
 
-        <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-sm sm:flex-row sm:items-center">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
+        <ModernTableToolbar
+          className="rounded-xl border border-border/80 bg-card shadow-sm"
+          searchValue={search}
+          onSearchChange={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
+          searchPlaceholder="Search by course title..."
+          filterCount={filterCount}
+          onClearFilters={() => setStatus('UNDER_REVIEW')}
+          filters={
+            <ModernFilterSelect
+              label="Status"
+              value={status}
+              onValueChange={(value) => {
+                setStatus(value);
                 setPage(1);
               }}
-              placeholder="Search by course title..."
-              className="h-10 pl-9"
+              options={statusOptions}
             />
-          </div>
-          <Select
-            value={status}
-            onValueChange={(value) => {
-              setStatus(value);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="h-10 w-full sm:w-[220px]">
-              <SelectValue placeholder="Filter by status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All statuses</SelectItem>
-              {tab === 'initial' ? (
-                <>
-                  <SelectItem value={CourseLifecycleStatus.UNDER_REVIEW}>
-                    {COURSE_LIFECYCLE_LABELS[CourseLifecycleStatus.UNDER_REVIEW]}
-                  </SelectItem>
-                  <SelectItem value={CourseLifecycleStatus.CHANGES_REQUESTED}>
-                    {COURSE_LIFECYCLE_LABELS[CourseLifecycleStatus.CHANGES_REQUESTED]}
-                  </SelectItem>
-                  <SelectItem value={CourseLifecycleStatus.APPROVED}>
-                    {COURSE_LIFECYCLE_LABELS[CourseLifecycleStatus.APPROVED]}
-                  </SelectItem>
-                </>
-              ) : (
-                <>
-                  <SelectItem value={CourseRevisionStatus.UNDER_REVIEW}>
-                    {COURSE_REVISION_LABELS[CourseRevisionStatus.UNDER_REVIEW]}
-                  </SelectItem>
-                  <SelectItem value={CourseRevisionStatus.CHANGES_REQUESTED}>
-                    {COURSE_REVISION_LABELS[CourseRevisionStatus.CHANGES_REQUESTED]}
-                  </SelectItem>
-                </>
-              )}
-            </SelectContent>
-          </Select>
-        </div>
+          }
+        />
 
-        <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
-          {isPending ? (
-            <DashboardTableLoadingSkeleton
-              columnCount={6}
-              rowCount={6}
-              showPagination={false}
-              showToolbar={false}
-            />
+        <DashboardTableSurface className="rounded-xl border border-border/80 bg-card shadow-sm">
+          {isPending || (isFetching && rows.length === 0) ? (
+            <DashboardTableSkeleton headers={HEADERS} rows={6} />
           ) : rows.length === 0 ? (
             <div className="px-6 py-16 text-center text-sm text-muted-foreground">
               {tab === 'initial'
@@ -236,14 +191,13 @@ export function CourseReviewsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">
-                <thead className="border-b bg-muted/25 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <thead>
                   <tr>
-                    <th className="px-4 py-3 font-medium">Course</th>
-                    <th className="px-4 py-3 font-medium">Owner</th>
-                    <th className="px-4 py-3 font-medium">Institution</th>
-                    <th className="px-4 py-3 font-medium">Submitted</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 text-right font-medium">Actions</th>
+                    {HEADERS.map((header) => (
+                      <th key={header} scope="col" className={header === 'Actions' ? 'text-right' : undefined}>
+                        {header}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -370,38 +324,17 @@ export function CourseReviewsPage() {
               </table>
             </div>
           )}
-        </div>
 
-        {data?.pagination && data.pagination.totalPages > 1 ? (
-          <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <p>
-              Showing {(data.pagination.page - 1) * data.pagination.limit + 1}–
-              {Math.min(data.pagination.page * data.pagination.limit, data.pagination.total)} of{' '}
-              {data.pagination.total}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
-              >
-                Previous
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={page >= data.pagination.totalPages}
-                onClick={() => setPage((current) => current + 1)}
-              >
-                Next
-                <ChevronRight className="ml-1 h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        ) : null}
+          {data?.pagination ? (
+            <ModernTablePagination
+              page={data.pagination.page}
+              totalPages={data.pagination.totalPages}
+              total={data.pagination.total}
+              limit={data.pagination.limit}
+              onPageChange={setPage}
+            />
+          ) : null}
+        </DashboardTableSurface>
       </div>
     </RoleGuard>
   );

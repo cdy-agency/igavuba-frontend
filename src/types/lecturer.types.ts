@@ -42,6 +42,7 @@ export interface LecturerDetail extends Omit<LecturerListItem, 'coursesCount'> {
 export interface InviteLecturerPayload {
   email: string;
   departmentId?: string;
+  institutionId?: string;
 }
 
 export interface ActivateLecturerPayload {

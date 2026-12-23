@@ -3,6 +3,11 @@ export enum QuestionType {
   MULTIPLE_CHOICE = 'MULTIPLE_CHOICE',
   TRUE_FALSE = 'TRUE_FALSE',
   ESSAY = 'ESSAY',
+  SHORT_TEXT = 'SHORT_TEXT',
+  MATCHING = 'MATCHING',
+  FILL_BLANKS = 'FILL_BLANKS',
+  NUMERIC = 'NUMERIC',
+  FILE_UPLOAD = 'FILE_UPLOAD',
 }
 
 export interface QuestionOption {
@@ -17,22 +22,29 @@ export interface Question {
   id: string;
   quizId?: string | null;
   examId?: string | null;
+  examSectionId?: string | null;
   type: QuestionType;
   title: string;
   instructions?: string | null;
   explanation: string | null;
   points: number;
   order: number;
+  allowPartialCredit?: boolean;
+  config?: unknown;
   options: QuestionOption[];
 }
 
 export interface CreateQuestionPayload {
+  sectionId?: string;
+  createDefaultOptions?: boolean;
   title: string;
   type?: QuestionType;
   instructions?: string;
   explanation?: string;
   points?: number;
   order?: number;
+  allowPartialCredit?: boolean;
+  config?: Record<string, unknown>;
 }
 
 export interface UpdateQuestionPayload {
@@ -42,6 +54,8 @@ export interface UpdateQuestionPayload {
   explanation?: string;
   points?: number;
   order?: number;
+  allowPartialCredit?: boolean;
+  config?: Record<string, unknown>;
 }
 
 export interface CreateQuestionOptionPayload {

@@ -17,7 +17,6 @@ import { AssessmentsPage } from '@/components/dashboard/assessments/assessments-
 import { EnrollmentsPage } from '@/components/dashboard/enrollments/enrollments-page';
 import { CalendarPage } from '@/components/dashboard/calendar/calendar-page';
 import { EventsPage } from '@/components/dashboard/events/events-page';
-import { StudentsPage } from '@/components/dashboard/students/students-page';
 import { AuditLogsPage } from '@/components/dashboard/audit-logs/audit-logs-page';
 import { CouponsPage } from '@/components/dashboard/coupons/coupons-page';
 import { useDashboard } from '@/contexts/dashboard-context';
@@ -91,7 +90,11 @@ export default function DashboardSectionPage() {
   }
 
   if (section === 'students') {
-    return <StudentsPage />;
+    return <StudentsRedirect />;
+  }
+
+  if (section === 'lecturers') {
+    return <LecturersRedirect />;
   }
 
   if (section === 'enrollments') {
@@ -119,6 +122,34 @@ export default function DashboardSectionPage() {
   }
 
   return <DashboardStubPage section={section} />;
+}
+
+function StudentsRedirect() {
+  const router = useRouter();
+
+  useEffect(() => {
+    router.replace('/dashboard/users?role=LEARNER');
+  }, [router]);
+
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+    </div>
+  );
+}
+
+function LecturersRedirect() {
+  const router = useRouter();
+
+  useEffect(() => {
+    router.replace('/dashboard/users?role=LECTURER');
+  }, [router]);
+
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+    </div>
+  );
 }
 
 function CertificatesRedirect() {

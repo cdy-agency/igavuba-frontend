@@ -15,6 +15,7 @@ import { getApiErrorMessage } from '@/lib/auth';
 import { toast } from '@/lib/toast';
 import { moduleContentQueryKeys } from '@/hooks/use-module-contents';
 import { assignmentListQueryKeys } from '@/hooks/use-assignment-list';
+import { refreshBuilderRevision } from '@/lib/refresh-builder-revision';
 
 export const assignmentQueryKeys = {
   all: ['assignments'] as const,
@@ -55,6 +56,7 @@ export function useUpdateAssignment(assignmentId: string, moduleId?: string) {
     onSuccess: (response) => {
       queryClient.setQueryData(assignmentQueryKeys.detail(assignmentId), response);
       if (moduleId) {
+        refreshBuilderRevision(queryClient);
         void queryClient.invalidateQueries({ queryKey: moduleContentQueryKeys.list(moduleId) });
       }
     },

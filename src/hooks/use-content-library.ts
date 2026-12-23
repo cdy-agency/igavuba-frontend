@@ -7,6 +7,7 @@ import type { ContentLibraryQueryParams, ContentRecord } from '@/types/content';
 import { moduleContentQueryKeys } from '@/hooks/use-module-contents';
 import { getApiErrorMessage } from '@/lib/auth';
 import { toast } from '@/lib/toast';
+import { refreshBuilderRevision } from '@/lib/refresh-builder-revision';
 
 export const contentLibraryQueryKeys = {
   list: (params: ContentLibraryQueryParams) => ['content-library', params] as const,
@@ -28,6 +29,7 @@ export function useAttachExistingContent(moduleId: string) {
     mutationFn: (contentId: string) => attachExistingContent(moduleId, { contentId }),
     onSuccess: (response) => {
       toast.success(response.message || 'Content added to module.');
+      refreshBuilderRevision(queryClient);
       queryClient.invalidateQueries({ queryKey: moduleContentQueryKeys.list(moduleId) });
     },
     onError: (error) => {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { getCourseLearnerResult, getCourseResults } from '@/api/course-results.api';
+import { getCourseLearnerResult, getCourseResults, getGradebookSummary } from '@/api/course-results.api';
 import type { CourseResultsQueryParams } from '@/types/course-results.types';
 
 export const courseResultsQueryKeys = {
@@ -10,6 +10,14 @@ export const courseResultsQueryKeys = {
   learner: (courseIdOrSlug: string, learnerId: string) =>
     ['course-results', courseIdOrSlug, 'learner', learnerId] as const,
 };
+
+export function useGradebookSummary(params: Parameters<typeof getGradebookSummary>[0]) {
+  return useQuery({
+    queryKey: ['gradebook-summary', params],
+    queryFn: () => getGradebookSummary(params),
+    placeholderData: (previous) => previous,
+  });
+}
 
 export function useCourseResults(
   courseIdOrSlug: string,

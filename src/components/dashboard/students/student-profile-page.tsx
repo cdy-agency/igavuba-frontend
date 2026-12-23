@@ -53,7 +53,7 @@ export function StudentProfilePage({ studentId }: { studentId: string }) {
         <DashboardActionIconButton
           label="Back to students"
           icon={ArrowLeft}
-          href="/dashboard/students"
+          href="/dashboard/users?role=LEARNER"
         />
         <div>
           <h1 className="text-2xl font-semibold">{student.name ?? 'Student'}</h1>

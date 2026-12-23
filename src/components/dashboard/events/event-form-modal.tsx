@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CalendarDays, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { z } from 'zod';
 import {
   Dialog,
@@ -33,6 +33,7 @@ import type { Course } from '@/types/course';
 import type { EventRecord, EventScope, EventType } from '@/types/event.types';
 import { UserRole } from '@/types/enum';
 import { CourseLifecycleStatus } from '@/types/course-status';
+import { cn } from '@/lib/utils';
 
 const EVENT_TYPES: { value: EventType; label: string }[] = [
   { value: 'LECTURE', label: 'Lecture' },
@@ -50,6 +51,8 @@ const scopeHelper: Record<EventScope, string> = {
   INSTITUTION: 'Visible to users in your institution.',
   PERSONAL: 'Only you can see this event.',
 };
+
+const fieldLabelClass = 'text-xs font-medium text-muted-foreground';
 
 const eventFormSchema = z
   .object({
@@ -92,18 +95,39 @@ const eventFormSchema = z
 
 type EventFormValues = z.infer<typeof eventFormSchema>;
 
+function FormSection({
+  title,
+  children,
+  className,
+}: {
+  title: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cn('space-y-3 rounded-lg border border-border/80 bg-muted/15 p-4', className)}>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
 export function EventFormModal({
   open,
   onOpenChange,
   event,
   defaultScope,
   defaultCourseId,
+  defaultStartAt,
+  defaultEndAt,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   event?: EventRecord | null;
   defaultScope?: EventScope;
   defaultCourseId?: string;
+  defaultStartAt?: string;
+  defaultEndAt?: string;
 }) {
   const { role } = useDashboard();
   const createEvent = useCreateEvent();
@@ -196,8 +220,31 @@ export function EventFormModal({
         location: event.location ?? '',
         meetingUrl: event.meetingUrl ?? '',
       });
+      return;
     }
-  }, [open, event, form, defaultScope, defaultCourseId]);
+
+    form.reset({
+      title: '',
+      description: '',
+      eventType: 'LECTURE',
+      scope: defaultScope ?? availableScopes[0] ?? 'PERSONAL',
+      courseId: defaultCourseId,
+      startAt: defaultStartAt ? toDatetimeLocalValue(defaultStartAt) : '',
+      endAt: defaultEndAt ? toDatetimeLocalValue(defaultEndAt) : '',
+      allDay: false,
+      location: '',
+      meetingUrl: '',
+    });
+  }, [
+    open,
+    event,
+    form,
+    defaultScope,
+    defaultCourseId,
+    defaultStartAt,
+    defaultEndAt,
+    availableScopes,
+  ]);
 
   const onSubmit = async (values: EventFormValues) => {
     const payload = {
@@ -223,174 +270,188 @@ export function EventFormModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0 sm:rounded-xl">
-        <DialogHeader className="shrink-0 border-b border-border/60 bg-muted/30 px-6 py-5 pr-12">
-          <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <CalendarDays className="h-5 w-5" />
-            </span>
-            <div className="space-y-1">
-              <DialogTitle>{isEdit ? 'Edit Event' : 'Create Event'}</DialogTitle>
-              <DialogDescription>
-                {scopeHelper[scope] ?? 'Schedule an academic or personal event.'}
-              </DialogDescription>
-            </div>
-          </div>
+      <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0 sm:rounded-lg">
+        <DialogHeader className="shrink-0 space-y-1 border-b border-border/70 px-5 py-4 pr-12 text-left">
+          <DialogTitle className="text-lg">{isEdit ? 'Edit event' : 'Create event'}</DialogTitle>
+          <DialogDescription className="text-xs">
+            {scopeHelper[scope] ?? 'Schedule an academic or personal event.'}
+          </DialogDescription>
         </DialogHeader>
 
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(onSubmit)}>
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
-            <div className="space-y-1.5">
-              <Label htmlFor="event-title">Event title</Label>
-              <Input
-                id="event-title"
-                disabled={isPending}
-                placeholder="e.g. Midterm revision session"
-                {...form.register('title')}
-              />
-              {form.formState.errors.title ? (
-                <p className="text-xs text-destructive">{form.formState.errors.title.message}</p>
-              ) : null}
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <FormSection title="Details">
               <div className="space-y-1.5">
-                <Label>Event type</Label>
-                <Select
-                  value={form.watch('eventType')}
-                  onValueChange={(value) => form.setValue('eventType', value as EventType)}
+                <Label htmlFor="event-title" className={fieldLabelClass}>
+                  Title
+                </Label>
+                <Input
+                  id="event-title"
                   disabled={isPending}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EVENT_TYPES.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  placeholder="Midterm revision session"
+                  className="h-10 bg-background shadow-none"
+                  {...form.register('title')}
+                />
+                {form.formState.errors.title ? (
+                  <p className="text-xs text-destructive">{form.formState.errors.title.message}</p>
+                ) : null}
               </div>
 
-              {!isEdit ? (
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label>Scope</Label>
+                  <Label className={fieldLabelClass}>Type</Label>
                   <Select
-                    value={scope}
-                    onValueChange={(value) => form.setValue('scope', value as EventScope)}
+                    value={form.watch('eventType')}
+                    onValueChange={(value) => form.setValue('eventType', value as EventType)}
                     disabled={isPending}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className="h-10 bg-background shadow-none">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {availableScopes.map((option) => (
-                        <SelectItem key={option} value={option}>
-                          {option.charAt(0) + option.slice(1).toLowerCase()}
+                      {EVENT_TYPES.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
+
+                {!isEdit ? (
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabelClass}>Scope</Label>
+                    <Select
+                      value={scope}
+                      onValueChange={(value) => form.setValue('scope', value as EventScope)}
+                      disabled={isPending}
+                    >
+                      <SelectTrigger className="h-10 bg-background shadow-none">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableScopes.map((option) => (
+                          <SelectItem key={option} value={option}>
+                            {option.charAt(0) + option.slice(1).toLowerCase()}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : null}
+              </div>
+
+              {scope === 'COURSE' ? (
+                <div className="space-y-1.5">
+                  <Label className={fieldLabelClass}>Course</Label>
+                  <Select
+                    value={form.watch('courseId') ?? ''}
+                    onValueChange={(value) => form.setValue('courseId', value)}
+                    disabled={isPending || Boolean(defaultCourseId)}
+                  >
+                    <SelectTrigger className="h-10 bg-background shadow-none">
+                      <SelectValue placeholder="Select a course" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {courses.map((course) => (
+                        <SelectItem key={course.id} value={course.id}>
+                          {course.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {form.formState.errors.courseId ? (
+                    <p className="text-xs text-destructive">{form.formState.errors.courseId.message}</p>
+                  ) : null}
+                </div>
               ) : null}
-            </div>
+            </FormSection>
 
-            {scope === 'COURSE' ? (
-              <div className="space-y-1.5">
-                <Label>Course</Label>
-                <Select
-                  value={form.watch('courseId') ?? ''}
-                  onValueChange={(value) => form.setValue('courseId', value)}
-                  disabled={isPending || Boolean(defaultCourseId)}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a course" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {courses.map((course) => (
-                      <SelectItem key={course.id} value={course.id}>
-                        {course.title}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {form.formState.errors.courseId ? (
-                  <p className="text-xs text-destructive">{form.formState.errors.courseId.message}</p>
-                ) : null}
+            <FormSection title="Schedule">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label className={fieldLabelClass}>Start</Label>
+                  <DateTimePicker
+                    value={form.watch('startAt')}
+                    onChange={(value) => form.setValue('startAt', value)}
+                    disabled={isPending}
+                    placeholder="Start date and time"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className={fieldLabelClass}>End</Label>
+                  <DateTimePicker
+                    value={form.watch('endAt')}
+                    onChange={(value) => form.setValue('endAt', value)}
+                    disabled={isPending}
+                    placeholder="End date and time"
+                  />
+                  {form.formState.errors.endAt ? (
+                    <p className="text-xs text-destructive">{form.formState.errors.endAt.message}</p>
+                  ) : null}
+                </div>
               </div>
-            ) : null}
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Start</Label>
-                <DateTimePicker
-                  value={form.watch('startAt')}
-                  onChange={(value) => form.setValue('startAt', value)}
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="event-all-day"
+                  checked={form.watch('allDay')}
+                  onCheckedChange={(checked) => form.setValue('allDay', checked === true)}
                   disabled={isPending}
-                  placeholder="Select start date and time"
                 />
+                <Label htmlFor="event-all-day" className="text-sm font-normal">
+                  All day
+                </Label>
               </div>
-              <div className="space-y-1.5">
-                <Label>End</Label>
-                <DateTimePicker
-                  value={form.watch('endAt')}
-                  onChange={(value) => form.setValue('endAt', value)}
-                  disabled={isPending}
-                  placeholder="Select end date and time"
-                />
-                {form.formState.errors.endAt ? (
-                  <p className="text-xs text-destructive">{form.formState.errors.endAt.message}</p>
-                ) : null}
-              </div>
-            </div>
+            </FormSection>
 
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="event-all-day"
-                checked={form.watch('allDay')}
-                onCheckedChange={(checked) => form.setValue('allDay', checked === true)}
-                disabled={isPending}
-              />
-              <Label htmlFor="event-all-day">All day</Label>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="event-location">Location</Label>
-                <Input
-                  id="event-location"
-                  disabled={isPending}
-                  placeholder="e.g. Room 204 or Main Auditorium"
-                  {...form.register('location')}
-                />
+            <FormSection title="Location & meeting">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="event-location" className={fieldLabelClass}>
+                    Location
+                  </Label>
+                  <Input
+                    id="event-location"
+                    disabled={isPending}
+                    placeholder="Room 204"
+                    className="h-10 bg-background shadow-none"
+                    {...form.register('location')}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="event-meeting-url" className={fieldLabelClass}>
+                    Meeting URL
+                  </Label>
+                  <Input
+                    id="event-meeting-url"
+                    disabled={isPending}
+                    placeholder="https://meet.google.com/..."
+                    className="h-10 bg-background shadow-none"
+                    {...form.register('meetingUrl')}
+                  />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="event-meeting-url">Meeting URL</Label>
-                <Input
-                  id="event-meeting-url"
-                  disabled={isPending}
-                  placeholder="https://meet.google.com/..."
-                  {...form.register('meetingUrl')}
-                />
-              </div>
-            </div>
+            </FormSection>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="event-description">Description</Label>
+            <FormSection title="Notes">
               <Textarea
                 id="event-description"
-                rows={4}
+                rows={3}
                 disabled={isPending}
-                placeholder="Add details about this event..."
+                placeholder="Optional details for attendees…"
+                className="min-h-[5rem] resize-none bg-background shadow-none"
                 {...form.register('description')}
               />
-            </div>
+            </FormSection>
           </div>
 
-          <DialogFooter className="shrink-0 border-t border-border/60 px-6 py-4">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
+          <DialogFooter className="shrink-0 gap-2 border-t border-border/70 bg-muted/10 px-5 py-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={isPending}
+            >
               Cancel
             </Button>
             <Button type="submit" disabled={isPending}>

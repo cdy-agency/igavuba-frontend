@@ -7,17 +7,12 @@ import { PageHeader } from '@/components/dashboard/page-header';
 import { RoleGuard } from '@/guards/role-guard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { useInstitutionPayments } from '@/hooks/use-payments';
-import { CoursesPaginationFooter } from '@/components/dashboard/courses/courses-pagination-footer';
-import { DashboardTableLoadingSkeleton } from '@/components/dashboard/shared/dashboard-skeletons';
+import {
+  DashboardTableSkeleton,
+  DashboardTableSurface,
+  ModernTablePagination,
+} from '@/components/dashboard/shared/modern-table';
 import { useAuthReady } from '@/hooks/use-auth-ready';
 import { UserRole } from '@/types/enum';
 import type { PaymentRecord, PaymentRecordStatus } from '@/types/payment';
@@ -58,11 +53,16 @@ function InstitutionPaymentsPanel() {
     authReady,
   );
 
-  if (!authReady || isPending) {
+  const paymentHeaders = ['Student', 'Course', 'Amount', 'Method', 'Status', 'Submitted', 'Actions'];
+  const payments = data?.data ?? [];
+  const pagination = data?.pagination;
+  const showTableSkeleton = !authReady || isPending || (isFetching && payments.length === 0);
+
+  if (!authReady || showTableSkeleton) {
     return (
-      <div className="rounded-xl border border-border/60 bg-card shadow-sm">
-        <DashboardTableLoadingSkeleton columnCount={7} rowCount={5} showPagination={false} />
-      </div>
+      <DashboardTableSurface className="rounded-xl border border-border/80 bg-card shadow-sm">
+        <DashboardTableSkeleton headers={paymentHeaders} rows={5} />
+      </DashboardTableSurface>
     );
   }
 
@@ -74,74 +74,74 @@ function InstitutionPaymentsPanel() {
     );
   }
 
-  const payments = data?.data ?? [];
-
   return (
-    <div className="rounded-xl border border-border/60 bg-card shadow-sm">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Student</TableHead>
-            <TableHead>Course</TableHead>
-            <TableHead>Amount</TableHead>
-            <TableHead>Method</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Submitted</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {payments.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                No payments submitted yet.
-              </TableCell>
-            </TableRow>
-          ) : (
-            payments.map((payment: PaymentRecord) => (
-              <TableRow key={payment.id}>
-                <TableCell>
-                  <div className="font-medium">{payment.student.name}</div>
-                  <div className="text-xs text-muted-foreground">{payment.student.email}</div>
-                </TableCell>
-                <TableCell>{payment.course.title}</TableCell>
-                <TableCell>
-                  {payment.amount.toLocaleString()} {payment.currency}
-                </TableCell>
-                <TableCell>{payment.paymentMethod.replace('_', ' ')}</TableCell>
-                <TableCell>
-                  <Badge className={cn('font-medium', statusBadgeClass(payment.status))}>
-                    {payment.status}
-                  </Badge>
-                </TableCell>
-                <TableCell>{formatDate(payment.createdAt)}</TableCell>
-                <TableCell className="text-right">
-                  <DashboardActionGroup className="justify-end">
-                    <DashboardActionIconButton
-                      label="Review payment"
-                      icon={Eye}
-                      variant="primary"
-                      href={`/dashboard/payments/${payment.id}`}
-                    />
-                  </DashboardActionGroup>
-                </TableCell>
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
+    <DashboardTableSurface className="rounded-xl border border-border/80 bg-card shadow-sm">
+      {payments.length === 0 ? (
+        <div className="px-6 py-12 text-center text-sm text-muted-foreground">
+          No payments submitted yet.
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-sm">
+            <thead>
+              <tr>
+                <th scope="col">Student</th>
+                <th scope="col">Course</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Method</th>
+                <th scope="col">Status</th>
+                <th scope="col">Submitted</th>
+                <th scope="col" className="text-right">
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.map((payment: PaymentRecord) => (
+                <tr key={payment.id}>
+                  <td>
+                    <div className="font-medium">{payment.student.name}</div>
+                    <div className="text-xs text-muted-foreground">{payment.student.email}</div>
+                  </td>
+                  <td>{payment.course.title}</td>
+                  <td>
+                    {payment.amount.toLocaleString()} {payment.currency}
+                  </td>
+                  <td>{payment.paymentMethod.replace('_', ' ')}</td>
+                  <td>
+                    <Badge className={cn('font-medium', statusBadgeClass(payment.status))}>
+                      {payment.status}
+                    </Badge>
+                  </td>
+                  <td>{formatDate(payment.createdAt)}</td>
+                  <td className="text-right">
+                    <DashboardActionGroup className="justify-end">
+                      <DashboardActionIconButton
+                        label="Review payment"
+                        icon={Eye}
+                        variant="primary"
+                        href={`/dashboard/payments/${payment.id}`}
+                      />
+                    </DashboardActionGroup>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
-      <div className="px-4 py-4">
-        <CoursesPaginationFooter
-          total={data?.pagination?.total ?? 0}
-          page={data?.pagination?.page ?? page}
-          totalPages={data?.pagination?.totalPages ?? 1}
-          limit={data?.pagination?.limit ?? PAGE_SIZE}
+      {pagination ? (
+        <ModernTablePagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          limit={pagination.limit}
           onPageChange={setPage}
-          isLoading={isPending || (isFetching && payments.length === 0)}
+          isLoading={isFetching && payments.length === 0}
         />
-      </div>
-    </div>
+      ) : null}
+    </DashboardTableSurface>
   );
 }
 

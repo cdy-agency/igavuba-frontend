@@ -157,12 +157,12 @@ export function resolveAdjacentLesson(
 
   const step = dir === 'next' ? 1 : -1;
   for (let i = moduleIndex + step; i >= 0 && i < modules.length; i += step) {
-    const module = modules[i];
-    if (!module?.lessons?.length || module.locked) continue;
+    const courseModule = modules[i];
+    if (!courseModule?.lessons?.length || courseModule.locked) continue;
 
     return dir === 'next'
-      ? (module.lessons[0] ?? null)
-      : (module.lessons[module.lessons.length - 1] ?? null);
+      ? (courseModule.lessons[0] ?? null)
+      : (courseModule.lessons[courseModule.lessons.length - 1] ?? null);
   }
 
   if (dir === 'next' && finalExam) {

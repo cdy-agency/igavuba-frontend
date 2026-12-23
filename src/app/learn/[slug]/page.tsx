@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { LearningPageSkeleton } from '@/components/learn/learner-skeleton';
 import CourseHeader from '@/components/learn/CourseHeader';
 import ModuleList from '@/components/learn/ModuleList';
 import LessonContent from '@/components/learn/LessonContent';
@@ -27,7 +28,7 @@ import {
   shouldShowPayToContinue,
 } from '@/lib/learn-payment-gate';
 import { useAuth } from '@/lib/hooks/use-auth';
-import type { AugmentedModule, LessonItem, LessonSummary } from '@/types/learning';
+import type { AugmentedModule, LearningLessonContent, LearningModule, LessonItem, LessonSummary } from '@/types/learning';
 import { PaymentUploadDialog } from '@/components/payments/payment-upload-dialog';
 import { PaymentPendingDialog } from '@/components/payments/payment-pending-dialog';
 import { useMyPayments } from '@/hooks/use-payments';
@@ -38,12 +39,13 @@ import { toast } from '@/lib/toast';
 type LockedAugmentedModule = AugmentedModule & { locked?: boolean };
 
 export default function LearningPlayerPage() {
+  const reduceMotion = useReducedMotion();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { slug } = useParams<{ slug: string }>() || {};
   const { user } = useAuth();
 
-  const { data: learningCourse, isLoading, isError } = useLearningCourse(slug ?? '', true, {
+  const { data: learningCourse, isLoading, isError, isFetching, isFetchedAfterMount } = useLearningCourse(slug ?? '', true, {
     fresh: true,
   });
   const courseId = learningCourse?.id ?? '';
@@ -99,7 +101,7 @@ export default function LearningPlayerPage() {
 
   useEffect(() => {
     const handleResize = () => {
-      const mobile = typeof window !== 'undefined' && window.innerWidth <= 480;
+      const mobile = typeof window !== 'undefined' && window.innerWidth < 768;
       setIsMobile(mobile);
       setSidebarOpen((prev) => (typeof window !== 'undefined' ? !mobile : prev));
     };
@@ -154,7 +156,7 @@ export default function LearningPlayerPage() {
   }, [learningCourse, isPreviewAccess, hasPendingPayment, paymentsFetched]);
 
   useEffect(() => {
-    if (!learningCourse) return;
+    if (!learningCourse || !isFetchedAfterMount || isFetching) return;
 
     setEnrollmentProgress(learningCourse.enrollment.progress);
     setFinalExamCompleted(learningCourse.finalExam?.completed ?? false);
@@ -176,8 +178,35 @@ export default function LearningPlayerPage() {
         })
       : null;
     const allLessons = finalExam ? [...moduleLessons, finalExam] : moduleLessons;
-    const targetContentId =
-      queryContentId || resumeData?.contentId || selectedLessonRef.current?.id;
+    const lessonIds = new Set(allLessons.map((lesson) => lesson.id));
+
+    if (queryContentId && !lessonIds.has(queryContentId)) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete('contentId');
+      const nextQuery = params.toString();
+      router.replace(nextQuery ? `/learn/${slug}?${nextQuery}` : `/learn/${slug}`, {
+        scroll: false,
+      });
+    }
+
+    if (
+      selectedLessonRef.current?.id &&
+      selectedLessonRef.current.type !== 'COURSE_COMPLETION' &&
+      !lessonIds.has(selectedLessonRef.current.id)
+    ) {
+      selectedLessonRef.current = undefined;
+      lastStartedContentIdRef.current = null;
+    }
+
+    if (resumeData?.contentId && !lessonIds.has(resumeData.contentId)) {
+      lastStartedContentIdRef.current = null;
+    }
+
+    const targetContentId = [
+      queryContentId,
+      resumeData?.contentId,
+      selectedLessonRef.current?.id,
+    ].find((id) => id && lessonIds.has(id));
 
     let initialLesson: LessonSummary | undefined;
     let activeModuleId = '';
@@ -236,12 +265,30 @@ export default function LearningPlayerPage() {
     );
 
     setSelectedLesson(nextLesson);
-  }, [learningCourse, resumeData, queryContentId, isPreviewAccess, previewContentId, paymentLockOptions]);
+  }, [
+    learningCourse,
+    resumeData,
+    queryContentId,
+    isPreviewAccess,
+    previewContentId,
+    paymentLockOptions,
+    router,
+    searchParams,
+    slug,
+    isFetchedAfterMount,
+    isFetching,
+  ]);
 
   useEffect(() => {
+    if (!isFetchedAfterMount || isFetching) return;
     if (!courseId || !selectedLesson?.id || selectedLesson.type === 'COURSE_COMPLETION') {
       return;
     }
+
+    const isCurrentLesson = learningCourse?.modules.some((module: LearningModule) =>
+      module.contents.some((content: LearningLessonContent) => content.id === selectedLesson.id),
+    ) || learningCourse?.finalExam?.id === selectedLesson.id;
+    if (!isCurrentLesson) return;
 
     if (isLessonPaymentLocked(selectedLesson, paymentLockOptions)) {
       return;
@@ -253,7 +300,7 @@ export default function LearningPlayerPage() {
 
     lastStartedContentIdRef.current = selectedLesson.id;
     void startContentRef.current(selectedLesson.id);
-  }, [courseId, selectedLesson?.id, selectedLesson?.type, paymentLockOptions]);
+  }, [courseId, selectedLesson?.id, selectedLesson?.type, paymentLockOptions, learningCourse, isFetchedAfterMount, isFetching]);
 
   const computeLocked = (mods: LockedAugmentedModule[]) =>
     mods.map((module) => ({
@@ -541,12 +588,8 @@ export default function LearningPlayerPage() {
     });
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-gray-50 dark:bg-gray-900">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+  if (isLoading || (!isFetchedAfterMount && isFetching)) {
+    return <LearningPageSkeleton />;
   }
 
   if (isError || !learningCourse) {
@@ -578,11 +621,14 @@ export default function LearningPlayerPage() {
         onToggleSidebar={() => setSidebarOpen((value) => !value)}
         onBack={() => router.back()}
       />
-      <div className="flex flex-1 overflow-hidden">
+      <div className="relative flex flex-1 overflow-hidden">
         <aside
-          className={`fixed top-16 left-0 h-full transition-all duration-300 z-10 ${
-            sidebarOpen ? 'translate-x-0' : '-translate-x-96'
-          } w-96 border-r bg-gray-50 dark:bg-gray-800 overflow-y-auto`}
+          aria-label="Course curriculum"
+          aria-hidden={!sidebarOpen}
+          {...(!sidebarOpen ? { inert: '' } : {})}
+          className={`absolute inset-y-0 left-0 z-10 w-96 max-md:w-full overflow-y-auto border-r border-slate-200 bg-white transition-transform duration-300 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-900 ${
+            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
         >
           <ModuleList
             modules={modules as unknown as (import('@/types/learning').ModuleItem & {
@@ -639,13 +685,14 @@ export default function LearningPlayerPage() {
         </aside>
 
         <main
-          className={`transition-all duration-300 ${
-            sidebarOpen ? 'ml-96' : 'ml-0'
+          className={`transition-[margin] duration-300 motion-reduce:transition-none ${
+            sidebarOpen ? 'ml-96 max-md:ml-0' : 'ml-0'
           } bg-white dark:bg-gray-800 overflow-hidden flex-1`}
         >
           {selectedLesson ? (
-            <div className="relative h-full">
+            <motion.div key={selectedLesson.id} initial={reduceMotion ? false : { opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0, transitionEnd: { transform: 'none' } }} transition={{ duration: 0.2, ease: 'easeOut' }} className="relative h-full">
               <LessonContent
+                key={selectedLesson.id}
                 lesson={{
                   id: selectedLesson.id,
                   type: selectedLesson.type,
@@ -688,7 +735,7 @@ export default function LearningPlayerPage() {
                     : null
                 }
               />
-            </div>
+            </motion.div>
           ) : null}
         </main>
       </div>

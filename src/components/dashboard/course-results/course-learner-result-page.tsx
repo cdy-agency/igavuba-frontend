@@ -58,14 +58,14 @@ export function CourseLearnerResultPage({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-3 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Link href="/dashboard/courses" className="hover:text-foreground">
-            Courses
+          <Link href="/dashboard/grades" className="hover:text-foreground">
+            Grades
           </Link>
           <ChevronRight className="h-4 w-4" />
           <Link
-            href={`/dashboard/courses/${courseSlug}/results`}
+            href={`/dashboard/grades/${encodeURIComponent(courseSlug)}`}
             className="hover:text-foreground"
           >
             Results

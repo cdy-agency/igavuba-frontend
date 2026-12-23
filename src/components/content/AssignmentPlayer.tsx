@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { LearnerContentSkeleton } from '@/components/learn/learner-skeleton';
+import { AssessmentFooter } from '@/components/learn/assessment-footer';
 import Link from 'next/link';
 import {
-  AlertCircle,
   Calendar,
   CheckCircle2,
   Loader2,
@@ -41,17 +42,24 @@ import type { LearningAssignmentContent } from '@/types/assignment.types';
 import { getApiErrorMessage } from '@/lib/auth';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
+import {
+  LearnerAssessmentOutcomeBanner,
+  type LearnerAssessmentOutcome,
+} from '@/components/learn/learner-assessment-outcome-banner';
 
 interface AssignmentPlayerProps {
   assignmentId: string;
   courseId: string;
   courseSlug?: string;
+  contentId?: string;
   title: string;
   description?: string | null;
   assignmentMeta: LearningAssignmentContent;
   isCompleted?: boolean;
   onComplete?: () => void;
   onContinue?: () => void;
+  onPrevious?: () => void;
+  footerTarget?: HTMLElement | null;
   onProgressUpdated?: (progress: number) => void;
   continueBlockMessage?: string | null;
 }
@@ -75,12 +83,14 @@ export function AssignmentPlayer({
   assignmentId,
   courseId,
   courseSlug,
-  title,
+  contentId,
   description,
   assignmentMeta,
   isCompleted,
   onComplete,
   onContinue,
+  onPrevious,
+  footerTarget,
   onProgressUpdated,
   continueBlockMessage,
 }: AssignmentPlayerProps) {
@@ -135,6 +145,15 @@ export function AssignmentPlayer({
   const hasSubmitted = (history?.submissions?.length ?? 0) > 0;
   // Re-attempt only after a published fail (or first attempt). Never while under review or after pass.
   const showSubmissionForm = canSubmit && !isUnderReview && !hasPassed;
+
+  const outcomeBanner: LearnerAssessmentOutcome | null = (() => {
+    if (isUnderReview) return 'under-review';
+    if (hasPassed) return 'passed';
+    if (contentCompleted && !hasFailedPublished && !hasPassed && hasSubmitted) return 'completed';
+    if (hasFailedPublished && canSubmit) return 'failed-retry';
+    if (hasFailedPublished && !canSubmit) return 'failed-exhausted';
+    return null;
+  })();
   const gradedSubmissions = useMemo(
     () =>
       (history?.submissions ?? []).filter(
@@ -157,6 +176,7 @@ export function AssignmentPlayer({
     (history?.submissions ?? []).find(
       (entry: AssignmentSubmission) => entry.id === selectedSubmissionId,
     ) ?? null;
+  const submissionFormRef = useRef<HTMLDivElement | null>(null);
   const lastReportedProgressRef = useRef<number | null>(null);
   const onProgressUpdatedRef = useRef(onProgressUpdated);
   onProgressUpdatedRef.current = onProgressUpdated;
@@ -286,21 +306,17 @@ export function AssignmentPlayer({
   };
 
   if (isPending) {
-    return (
-      <div className="flex min-h-[240px] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+    return <LearnerContentSkeleton />;
   }
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <h2 className="text-2xl font-semibold">{title}</h2>
+      <div className="space-y-2 border-l-4 border-blue-500 bg-blue-50/60 px-5 py-4">
+        <h2 className="text-base font-semibold text-slate-900">Assignment</h2>
         {description ? <p className="text-muted-foreground">{description}</p> : null}
       </div>
 
-      <div className="grid gap-4 rounded-lg border bg-muted/20 p-5 sm:grid-cols-3">
+      <div className="grid gap-5 border-y border-slate-200 py-5 sm:grid-cols-3 sm:gap-8">
         <div>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Due date</p>
           <p className="mt-1 flex items-center gap-2 font-medium">
@@ -319,7 +335,7 @@ export function AssignmentPlayer({
       </div>
 
       {assignmentMeta.instructions ? (
-        <div className="rounded-lg border p-4">
+        <div className="border-b border-slate-200 pb-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Instructions
           </p>
@@ -332,17 +348,23 @@ export function AssignmentPlayer({
         </div>
       ) : null}
 
-      {isUnderReview ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
-          Your submission is under review. You cannot submit another attempt until grading is
-          published.
-        </div>
-      ) : null}
-
-      {hasPassed ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm text-emerald-900">
-          You have already passed this assignment. No further attempts are needed.
-        </div>
+      {outcomeBanner ? (
+        <LearnerAssessmentOutcomeBanner
+          kind="assignment"
+          outcome={outcomeBanner}
+          courseSlug={courseSlug}
+          contentId={contentId}
+          attemptsRemaining={attemptsRemaining}
+          onRetry={
+            outcomeBanner === 'failed-retry'
+              ? () =>
+                  submissionFormRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start',
+                  })
+              : undefined
+          }
+        />
       ) : null}
 
       {latestGrade ? (
@@ -383,7 +405,7 @@ export function AssignmentPlayer({
       ) : null}
 
       {gradedSubmissions.length > 0 ? (
-        <div className="space-y-3 rounded-lg border p-4">
+        <div className="space-y-3 border-t border-slate-200 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">Attempt marks</h3>
             {!canSubmit ? (
@@ -466,7 +488,7 @@ export function AssignmentPlayer({
       ) : null}
 
       {showSubmissionForm ? (
-        <div className="space-y-4 rounded-lg border p-5">
+        <div ref={submissionFormRef} className="space-y-5 border-t border-slate-200 pt-6">
           <h3 className="text-lg font-semibold">
             {hasFailedPublished ? 'Try again' : 'Submit your work'}
           </h3>
@@ -485,6 +507,9 @@ export function AssignmentPlayer({
                 content={textAnswer}
                 onChange={setTextAnswer}
                 placeholder="Write your answer here..."
+                compact
+                toolbar="minimal"
+                allowInserts={false}
                 stickyToolbar={false}
               />
             </div>
@@ -558,17 +583,7 @@ export function AssignmentPlayer({
         </div>
       ) : null}
 
-      {continueError ? (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>{continueError}</p>
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap gap-3">
+      <AssessmentFooter target={footerTarget} onPrevious={onPrevious} message={continueError}>
         {contentCompleted ? (
           <div className="inline-flex items-center gap-2 text-sm text-emerald-600">
             <CheckCircle2 className="h-4 w-4" />
@@ -578,7 +593,7 @@ export function AssignmentPlayer({
         <Button type="button" onClick={handleContinue}>
           Continue Learning
         </Button>
-      </div>
+      </AssessmentFooter>
 
       <AlertDialog
         open={submissionToDelete !== null}

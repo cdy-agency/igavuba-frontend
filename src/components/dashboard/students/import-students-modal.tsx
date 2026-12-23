@@ -5,7 +5,6 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
-  Clock,
   Download,
   FileSpreadsheet,
   Loader2,
@@ -42,18 +41,6 @@ const ACCEPTED_TYPES = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'text/csv',
 ].join(',');
-
-const TEMPLATE_COLUMNS = [
-  'Student ID',
-  'First Name',
-  'Last Name',
-  'Email',
-  'Phone',
-  'Department',
-  'Program',
-  'Year of Study',
-  'Semester',
-];
 
 const STEPS: { id: Step; label: string }[] = [
   { id: 'upload', label: 'Upload' },
@@ -240,78 +227,42 @@ export function ImportStudentsModal({
 
   const stepDescription =
     step === 'upload'
-      ? 'Upload a CSV or Excel file to invite multiple internal students at once.'
+      ? 'CSV or Excel file.'
       : step === 'preview'
-        ? 'Review validated rows before sending invitation emails.'
-        : 'Bulk invitation finished. Download the report for full details.';
+        ? 'Confirm before sending.'
+        : 'Done.';
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0 sm:rounded-xl">
-        <DialogHeader className="shrink-0 space-y-4 border-b border-border/60 bg-muted/30 px-6 py-5 pr-12">
-          <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Upload className="h-5 w-5" strokeWidth={2} />
-            </span>
-            <div className="min-w-0 flex-1 space-y-1 pt-0.5">
-              <DialogTitle className="text-lg">Bulk Student Invitation</DialogTitle>
-              <DialogDescription className="text-[13px] leading-relaxed">
-                {stepDescription}
-              </DialogDescription>
-            </div>
+        <DialogHeader className="shrink-0 space-y-3 border-b border-border/60 px-6 py-4 pr-12">
+          <div className="space-y-0.5 text-left">
+            <DialogTitle className="text-lg">Bulk invite</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              {stepDescription}
+            </DialogDescription>
           </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <StepIndicator current={step} />
-            {step === 'upload' ? (
-              <div className="flex items-center gap-2 rounded-lg border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-xs text-amber-900">
-                <Clock className="h-3.5 w-3.5 shrink-0" />
-                <span>Invitation links expire after 24 hours.</span>
-              </div>
-            ) : null}
-          </div>
+          <StepIndicator current={step} />
         </DialogHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5">
           {step === 'upload' ? (
             <div className="space-y-5">
-              <section className="rounded-xl border border-border/60 bg-muted/20 p-4">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <FileSpreadsheet className="h-4 w-4 text-primary" />
-                      <h3 className="text-sm font-semibold text-foreground">Start with the template</h3>
-                    </div>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      Download the CSV template, fill in your roster, then upload it below. Required
-                      columns: Student ID, First Name, Last Name, and Email.
-                    </p>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {TEMPLATE_COLUMNS.map((column) => (
-                        <span
-                          key={column}
-                          className="rounded-md border border-border/60 bg-background px-2 py-0.5 text-[11px] text-muted-foreground"
-                        >
-                          {column}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() => void handleDownloadTemplate()}
-                  >
-                    <Download className="mr-2 h-4 w-4" />
-                    Download template
-                  </Button>
-                </div>
-              </section>
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">Use the template, then upload.</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => void handleDownloadTemplate()}
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Template
+                </Button>
+              </div>
 
               <section className="space-y-3">
-                <h3 className="text-sm font-semibold text-foreground">Upload roster file</h3>
 
                 <input
                   ref={fileInputRef}
@@ -344,12 +295,8 @@ export function ImportStudentsModal({
                     <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
                       <Upload className="h-5 w-5" />
                     </span>
-                    <p className="text-sm font-medium text-foreground">
-                      Drag and drop your file here
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      or click to browse — CSV or Excel (.xlsx)
-                    </p>
+                    <p className="text-sm font-medium text-foreground">Drop file or click to browse</p>
+                    <p className="mt-1 text-xs text-muted-foreground">CSV, .xlsx</p>
                   </div>
                 ) : (
                   <div className="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
@@ -360,9 +307,7 @@ export function ImportStudentsModal({
                       <p className="truncate text-sm font-medium text-foreground">
                         {selectedFile.name}
                       </p>
-                      <p className="text-xs text-muted-foreground">
-                        {formatFileSize(selectedFile.size)} · Ready to validate
-                      </p>
+                      <p className="text-xs text-muted-foreground">{formatFileSize(selectedFile.size)}</p>
                     </div>
                     <Button
                       type="button"
@@ -384,9 +329,9 @@ export function ImportStudentsModal({
           {step === 'preview' && preview ? (
             <div className="space-y-5">
               <div className="grid gap-3 sm:grid-cols-3">
-                <StatCard label="Total rows" value={preview.totalRows} />
-                <StatCard label="Valid rows" value={preview.validCount} tone="success" />
-                <StatCard label="Invalid rows" value={preview.invalidCount} tone="danger" />
+                <StatCard label="Total" value={preview.totalRows} />
+                <StatCard label="Valid" value={preview.validCount} tone="success" />
+                <StatCard label="Invalid" value={preview.invalidCount} tone="danger" />
               </div>
 
               {preview.validStudents.length > 0 ? (
@@ -394,7 +339,7 @@ export function ImportStudentsModal({
                   <div className="flex items-center gap-2 border-b border-border/60 bg-muted/30 px-4 py-3">
                     <Users className="h-4 w-4 text-primary" />
                     <h3 className="text-sm font-semibold text-foreground">
-                      Students to invite ({preview.validStudents.length})
+                      To invite ({preview.validStudents.length})
                     </h3>
                   </div>
                   <ul className="max-h-52 divide-y divide-border/60 overflow-y-auto">
@@ -427,7 +372,7 @@ export function ImportStudentsModal({
                   <div className="flex items-center gap-2 border-b border-destructive/20 bg-destructive/5 px-4 py-3">
                     <AlertCircle className="h-4 w-4 text-destructive" />
                     <h3 className="text-sm font-semibold text-destructive">
-                      Validation errors ({preview.invalidRows.length})
+                      Errors ({preview.invalidRows.length})
                     </h3>
                   </div>
                   <ul className="max-h-44 divide-y divide-destructive/10 overflow-y-auto">
@@ -455,28 +400,18 @@ export function ImportStudentsModal({
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                     <CheckCircle2 className="h-5 w-5" />
                   </span>
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-emerald-900">Bulk invitation complete</p>
-                    <p className="text-xs leading-relaxed text-emerald-800/80">
-                      {summary.successfulInvitations} invitation
-                      {summary.successfulInvitations === 1 ? '' : 's'} sent successfully.
-                      {summary.failedInvitations > 0 || summary.skipped > 0
-                        ? ' Review the report for rows that failed or were skipped.'
-                        : ' All valid rows were processed.'}
-                    </p>
-                  </div>
+                  <p className="text-sm font-semibold text-emerald-900">
+                    {summary.successfulInvitations} sent
+                    {summary.failedInvitations > 0 || summary.skipped > 0 ? ' · see report' : ''}
+                  </p>
                 </div>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <StatCard label="Total records" value={summary.totalRecords} />
+                <StatCard label="Total" value={summary.totalRecords} />
+                <StatCard label="Sent" value={summary.successfulInvitations} tone="success" />
                 <StatCard
-                  label="Successful invitations"
-                  value={summary.successfulInvitations}
-                  tone="success"
-                />
-                <StatCard
-                  label="Failed invitations"
+                  label="Failed"
                   value={summary.failedInvitations}
                   tone={summary.failedInvitations > 0 ? 'danger' : 'neutral'}
                 />
@@ -506,7 +441,7 @@ export function ImportStudentsModal({
                 onClick={() => downloadStudentImportReport(summary)}
               >
                 <Download className="mr-2 h-4 w-4" />
-                Download import report
+                Download report
               </Button>
             </div>
           ) : null}
@@ -552,7 +487,7 @@ export function ImportStudentsModal({
                 ) : (
                   <>
                     <Mail className="mr-2 h-4 w-4" />
-                    Validate file
+                    Validate
                   </>
                 )}
               </Button>
@@ -573,8 +508,7 @@ export function ImportStudentsModal({
                 ) : (
                   <>
                     <Mail className="mr-2 h-4 w-4" />
-                    Send {preview?.validCount ?? 0} invitation
-                    {(preview?.validCount ?? 0) === 1 ? '' : 's'}
+                    Send {preview?.validCount ?? 0}
                   </>
                 )}
               </Button>

@@ -25,7 +25,7 @@ import {
   DashboardActionGroup,
   DashboardActionIconButton,
 } from '@/components/dashboard/dashboard-action-icon-button';
-import { DashboardTableLoadingSkeleton } from '@/components/dashboard/shared/dashboard-skeletons';
+import { DashboardTableSkeleton, DashboardTableSurface } from '@/components/dashboard/shared/modern-table';
 import { cn } from '@/lib/utils';
 
 const PAGE_SIZE = 10;
@@ -155,9 +155,12 @@ export function InstitutionsTable() {
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
-          {isPending || isFetching ? (
-            <DashboardTableLoadingSkeleton columnCount={5} rowCount={4} showPagination={false} />
+        <DashboardTableSurface className="rounded-xl border border-border/80 bg-card shadow-sm">
+          {isPending || (isFetching && institutions.length === 0) ? (
+            <DashboardTableSkeleton
+              headers={['Select', 'Name', 'Slug', 'Status', 'Actions']}
+              rows={5}
+            />
           ) : institutions.length === 0 ? (
             <div className="px-6 py-16 text-center text-sm text-muted-foreground">
               No institutions yet. Create one to get started.
@@ -239,7 +242,7 @@ export function InstitutionsTable() {
               </table>
             </div>
           )}
-        </div>
+        </DashboardTableSurface>
 
         {pagination && pagination.totalPages > 1 ? (
           <div className="flex items-center justify-between text-sm text-muted-foreground">

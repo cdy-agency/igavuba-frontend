@@ -1,6 +1,7 @@
 import type {
   ForgotPasswordDto,
   ForgotPasswordResponse,
+  GoogleAuthDto,
   LoginDto,
   LoginResponse,
   MeResponse,
@@ -30,6 +31,11 @@ export const authApi = {
 
   async login(payload: LoginDto) {
     const response = await apiClient.post<LoginResponse>('/auth/login', payload);
+    return response.data;
+  },
+
+  async loginWithGoogle(payload: GoogleAuthDto) {
+    const response = await apiClient.post<LoginResponse>('/auth/google', payload);
     return response.data;
   },
 
